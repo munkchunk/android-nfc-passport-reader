@@ -250,9 +250,6 @@ the report, which are diagnostics apps may show but are not localised.
   app add inspection-system credentials to it. When it is opened up, it will
   also need a way to sign remotely, since credentials are currently a
   `PrivateKey` in a `KeyStore`.
-- `NfcPassportReaderManager` and `NfcAdaptiveTiming` log through Timber
-  directly rather than `NfcLog`, bypassing its personal-data gate. They log
-  state, timing and each failure's `technicalDetails`.
 - `NfcPassportReader` owns a `CoroutineScope` with no `close()`.
 - "Could not find the chip" cannot distinguish a passport never seen from one
   seen and lost before the app was told.

@@ -49,7 +49,7 @@ reading real documents with the sample app:
 
 ```bash
 ./gradlew :sample-app:installDebug
-adb logcat -s NfcPassportReader PassportNFC PassiveAuthentication ActiveAuthentication NFC_PERF PACE_PROBE PACE CHIP_AUTH DATA_GROUPS BIOMETRIC_FORMAT NfcPassportReaderManager
+adb logcat -s NfcPassportReader PassportNFC PassiveAuthentication ActiveAuthentication NFC_PERF PACE_PROBE PACE CHIP_AUTH DATA_GROUPS BIOMETRIC_FORMAT NfcPassportReaderManager NfcAdaptiveTiming
 ```
 
 In the app, either scan the machine readable zone with the camera or enter the

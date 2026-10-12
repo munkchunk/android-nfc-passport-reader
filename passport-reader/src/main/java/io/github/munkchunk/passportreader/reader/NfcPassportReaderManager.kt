@@ -12,6 +12,7 @@ import io.github.munkchunk.passportreader.data.Passport
 import io.github.munkchunk.passportreader.model.error.NfcErrorReporter
 import io.github.munkchunk.passportreader.timing.NfcReadTimingConfig
 import io.github.munkchunk.passportreader.model.error.PassportReadException
+import io.github.munkchunk.passportreader.utils.NfcLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -23,7 +24,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import timber.log.Timber
+
+private const val TAG = "NfcPassportReaderManager"
 
 /** How many times a tag rediscovered while settling restarts the settle delay. */
 private const val MAX_RESETTLES = 2
@@ -91,22 +93,22 @@ class NfcPassportReaderManager(
     fun onNfcTagDetected(tag: Tag) {
         // Only accept tags if we're actively reading
         if (!isReadingInProgress) {
-            Timber.d("🚫 Tag suppressed: not currently reading")
+            NfcLog.d(TAG, "🚫 Tag suppressed: not currently reading")
             return
         }
 
         // Accept tag
-        Timber.d("✅ Tag accepted: techs=${tag.techList.contentToString()}")
+        NfcLog.d(TAG, "✅ Tag accepted: techs=${tag.techList.contentToString()}")
         tagBroadcaster.broadcastTag(tag)
     }
     
     fun attachActivity(activity: Activity) {
-        Timber.d("Attaching activity: ${activity.javaClass.simpleName}")
+        NfcLog.d(TAG, "Attaching activity: ${activity.javaClass.simpleName}")
         currentActivity = activity
     }
     
     fun detachActivity() {
-        Timber.d("Detaching activity")
+        NfcLog.d(TAG, "Detaching activity")
         currentActivity?.let { activity ->
             if (isReaderModeActive) {
                 disableReaderModeInternal(activity)
@@ -134,20 +136,20 @@ class NfcPassportReaderManager(
             try {
                 // === PHASE 1: INITIALIZATION ===
                 currentReadState = NfcReadState.Initializing
-                Timber.d("🔵 NFC read starting: Initializing")
+                NfcLog.d(TAG, "🔵 NFC read starting: Initializing")
                 
                 // ALWAYS disable/re-enable ReaderMode for clean PACE connection
                 // PACE is very sensitive and needs a fresh, stable RF field
                 withContext(Dispatchers.Main) {
                     currentActivity?.let { activity ->
                         if (isReaderModeActive) {
-                            Timber.d("Resetting ReaderMode for clean PACE-compatible RF field")
+                            NfcLog.d(TAG, "Resetting ReaderMode for clean PACE-compatible RF field")
                             disableReaderModeInternal(activity)
                             // CRITICAL: Longer delay when tag might be present
                             // Ensures Android's NFC stack fully resets
                             delay(timingConfig.presenceCheckDelayMs.toLong())
                         } else {
-                            Timber.d("Initializing ReaderMode for first time")
+                            NfcLog.d(TAG, "Initializing ReaderMode for first time")
                             delay(timingConfig.settleAfterEnableFloorMs)
                         }
                     }
@@ -158,11 +160,11 @@ class NfcPassportReaderManager(
                 
                 // NOW set isReadingInProgress - from this point forward, accept new tags
                 isReadingInProgress = true
-                Timber.d("🟢 Now accepting tags")
+                NfcLog.d(TAG, "🟢 Now accepting tags")
                 
                 // === PHASE 2: ENABLE READER MODE ===
                 currentReadState = NfcReadState.WaitingForTag
-                Timber.d("🔵 NFC read state: WaitingForTag (accepting tags)")
+                NfcLog.d(TAG, "🔵 NFC read state: WaitingForTag (accepting tags)")
                 
                 withContext(Dispatchers.Main) {
                     val activity = currentActivity
@@ -178,7 +180,7 @@ class NfcPassportReaderManager(
                 delay(timingConfig.settleAfterEnableFloorMs)
                 
                 // === PHASE 3: AWAIT TAG ===
-                Timber.d("🟢 Ready for tag detection (ReaderMode active)")
+                NfcLog.d(TAG, "🟢 Ready for tag detection (ReaderMode active)")
                 
                 val firstTag = try {
                     coroutineScope {
@@ -221,23 +223,23 @@ class NfcPassportReaderManager(
                     throw PassportReadException.NoTagDetected(cause = e)
                 }
                 
-                Timber.d("📱 Tag detected: techList=${firstTag.techList.contentToString()}")
+                NfcLog.d(TAG, "📱 Tag detected: techList=${firstTag.techList.contentToString()}")
                 
                 // === PHASE 4: SETTLE DELAY ===
                 // Give the RF field time to stabilize after detection
                 val sinceEnable = SystemClock.elapsedRealtime() - readerEnabledAtMs
                 val settleDelay = timing.computeSettleDelay(sinceEnable)
-                Timber.d("⏱️ Settling for ${settleDelay}ms before read")
+                NfcLog.d(TAG, "⏱️ Settling for ${settleDelay}ms before read")
                 delay(settleDelay)
                 val tag = newestTagAfterSettling(firstTag, settleDelay)
                 
                 // === PHASE 5: READ PASSPORT ===
                 currentReadState = NfcReadState.Reading(ReadStage.Connecting)
-                Timber.d("🔵 NFC read state: Reading")
+                NfcLog.d(TAG, "🔵 NFC read state: Reading")
                 
                 val passport = passportReader
                     .readPassport(tag, passportNumber, dateOfBirth, expiryDate) { stage ->
-                        Timber.d("🔵 Read stage: $stage")
+                        NfcLog.d(TAG, "🔵 Read stage: $stage")
                         currentReadState = NfcReadState.Reading(stage)
                     }
                     .getOrThrow()
@@ -246,7 +248,7 @@ class NfcPassportReaderManager(
                 timing.onAttemptSuccess()
                 currentReadState = NfcReadState.Success
                 hadPreviousAttempt = true  // Mark for future retries
-                Timber.d("✅ NFC read completed successfully")
+                NfcLog.d(TAG, "✅ NFC read completed successfully")
                 
                 // Disable ReaderMode after success
                 withContext(Dispatchers.Main) {
@@ -263,7 +265,7 @@ class NfcPassportReaderManager(
                 
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Expected when the user navigates away; must propagate for structured concurrency.
-                Timber.d("NFC read cancelled (user navigated away)")
+                NfcLog.d(TAG, "NFC read cancelled (user navigated away)")
                 throw e
 
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -302,10 +304,10 @@ class NfcPassportReaderManager(
             val newer = tagBroadcaster.pollLatest() ?: return tag
             tag = newer
             if (resettles++ >= MAX_RESETTLES) {
-                Timber.w("📱 Tag rediscovered again while settling; reading the newest without further delay")
+                NfcLog.w(TAG, "📱 Tag rediscovered again while settling; reading the newest without further delay")
                 return tag
             }
-            Timber.w("📱 Tag rediscovered while settling; settling ${settleDelay}ms on the new handle")
+            NfcLog.w(TAG, "📱 Tag rediscovered while settling; settling ${settleDelay}ms on the new handle")
             delay(settleDelay)
         }
     }
@@ -314,7 +316,7 @@ class NfcPassportReaderManager(
      * Stop reading explicitly (called when user navigates away or presses stop).
      */
     suspend fun stopReading() = withContext(Dispatchers.Main) {
-        Timber.d("🛑 Stopping NFC reading")
+        NfcLog.d(TAG, "🛑 Stopping NFC reading")
         isReadingInProgress = false
         currentReadState = NfcReadState.Idle
         
@@ -330,7 +332,7 @@ class NfcPassportReaderManager(
      * Note: ReaderMode will be disabled/re-enabled on next readPassport() call.
      */
     suspend fun retryAfterError() {
-        Timber.d("🔄 Retry requested - clearing state")
+        NfcLog.d(TAG, "🔄 Retry requested - clearing state")
         
         // Brief delay to let user reposition phone
         delay(timingConfig.retryReaderModeResetDelayMs)
@@ -342,7 +344,7 @@ class NfcPassportReaderManager(
         currentReadState = NfcReadState.Idle
         isReadingInProgress = false
         
-        Timber.d("✅ Ready for retry (ReaderMode will be reset on next read)")
+        NfcLog.d(TAG, "✅ Ready for retry (ReaderMode will be reset on next read)")
     }
 
     /**
@@ -354,7 +356,7 @@ class NfcPassportReaderManager(
             is PassportReadException.TagLost,
             is PassportReadException.NfcIo -> {
                 timing.onEarlyTagLost()
-                Timber.w("⚠️ Early tag lost - adaptive timing increased")
+                NfcLog.w(TAG, "⚠️ Early tag lost - adaptive timing increased")
             }
             else -> { }
         }
@@ -373,7 +375,7 @@ class NfcPassportReaderManager(
 
         // The copy is a resource, so the log records the failure by type
         // rather than by the words the user happened to be shown.
-        Timber.e("""
+        NfcLog.e(TAG, """
         ❌ NFC read error: ${e::class.simpleName}
         
         Technical Details:
@@ -387,12 +389,12 @@ class NfcPassportReaderManager(
      */
     private fun enableReaderModeInternal(activity: Activity, force: Boolean = false) {
         if (isReaderModeActive && !force) {
-            Timber.d("ReaderMode already active")
+            NfcLog.d(TAG, "ReaderMode already active")
             return
         }
         
         val adapter = NfcAdapter.getDefaultAdapter(activity) ?: run {
-            Timber.e("NFC adapter not available")
+            NfcLog.e(TAG, "NFC adapter not available")
             return
         }
         
@@ -418,7 +420,7 @@ class NfcPassportReaderManager(
         )
         
         isReaderModeActive = true
-        Timber.d(if (force) "📡 ReaderMode re-asserted" else "📡 ReaderMode enabled")
+        NfcLog.d(TAG, if (force) "📡 ReaderMode re-asserted" else "📡 ReaderMode enabled")
     }
     
     /**
@@ -429,7 +431,7 @@ class NfcPassportReaderManager(
         
         NfcAdapter.getDefaultAdapter(activity)?.disableReaderMode(activity)
         isReaderModeActive = false
-        Timber.d("📡 ReaderMode disabled")
+        NfcLog.d(TAG, "📡 ReaderMode disabled")
     }
     
     /**
@@ -437,7 +439,7 @@ class NfcPassportReaderManager(
      */
     fun clearPendingTagEvents() {
         tagBroadcaster.clear()
-        Timber.d("🗑️ Cleared pending tag events")
+        NfcLog.d(TAG, "🗑️ Cleared pending tag events")
     }
     
     fun resetTiming() {

@@ -1,8 +1,10 @@
 package io.github.munkchunk.passportreader.reader
 
 import io.github.munkchunk.passportreader.timing.NfcReadTimingConfig
-import timber.log.Timber
+import io.github.munkchunk.passportreader.utils.NfcLog
 import kotlin.math.min
+
+private const val TAG = "NfcAdaptiveTiming"
 
 /**
  * Adapts the settle delay before the first APDU to how the connection is
@@ -29,7 +31,7 @@ internal class NfcAdaptiveTiming(
             currentSettleMs
         }
         
-        Timber.d("NFC settle delay: ${delay}ms (sinceEnable=${sinceEnableMs}ms)")
+        NfcLog.d(TAG, "NFC settle delay: ${delay}ms (sinceEnable=${sinceEnableMs}ms)")
         return delay
     }
     
@@ -43,7 +45,7 @@ internal class NfcAdaptiveTiming(
         // Increase by 200ms, capped at max
         currentSettleMs = min(currentSettleMs + 200, config.settleMaxMs)
         
-        Timber.w("NFC adaptive timing increased: settle ${oldSettle}→${currentSettleMs}ms")
+        NfcLog.w(TAG, "NFC adaptive timing increased: settle ${oldSettle}→${currentSettleMs}ms")
     }
     
     /**
@@ -57,7 +59,7 @@ internal class NfcAdaptiveTiming(
         currentSettleMs = maxOf(currentSettleMs - 100, config.settleMinMs)
         
         if (currentSettleMs != oldSettle) {
-            Timber.d("NFC adaptive timing decreased: settle ${oldSettle}→${currentSettleMs}ms")
+            NfcLog.d(TAG, "NFC adaptive timing decreased: settle ${oldSettle}→${currentSettleMs}ms")
         }
     }
     
@@ -66,6 +68,6 @@ internal class NfcAdaptiveTiming(
      */
     fun reset() {
         currentSettleMs = config.settleBaseMs
-        Timber.d("NFC adaptive timing reset to base value")
+        NfcLog.d(TAG, "NFC adaptive timing reset to base value")
     }
 }
