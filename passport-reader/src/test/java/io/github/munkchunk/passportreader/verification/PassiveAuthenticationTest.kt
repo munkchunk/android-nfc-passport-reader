@@ -5,10 +5,14 @@ import io.github.munkchunk.passportreader.trust.CscaTrustStore
 import io.github.munkchunk.passportreader.verification.TestDocuments.DATA_GROUPS
 import io.github.munkchunk.passportreader.verification.TestDocuments.FakeChip
 import io.github.munkchunk.passportreader.verification.TestDocuments.NOW
+import org.bouncycastle.asn1.ASN1Exception
+import org.bouncycastle.asn1.ASN1Integer
+import org.bouncycastle.asn1.ASN1Primitive
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,6 +42,7 @@ class PassiveAuthenticationTest {
 
         assertEquals(CheckVerdict.SUCCEEDED, result.ds.verdict)
         assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+        assertEquals("Chains to a trusted CSCA at signing time", result.cs.reason)
         assertEquals(CheckVerdict.SUCCEEDED, result.ht.verdict)
         assertEquals(listOf(pki.signer, pki.csca), result.chain)
         assertEquals(setOf(1, 2, 14), result.hashes.keys)
@@ -103,18 +108,117 @@ class PassiveAuthenticationTest {
         assertEquals(listOf(issuer.signer), result.chain)
     }
 
+    // ------------------------------------------------- when the chain is judged
+
+    /** A document signer certificate valid only from 2021 to 2024, so expired at [NOW]. */
+    private fun expiredSigner() = TestDocuments.pki(
+        signerValidFrom = TestDocuments.date(2021, 1, 1),
+        signerValidTo = TestDocuments.date(2024, 1, 1),
+    )
+
+    private fun chainOf(pki: TestDocuments.Pki, sod: ByteArray) =
+        verifier(pki.trustStore()).verify(sod, FakeChip.holding(DATA_GROUPS), false)
+
     @Test
-    fun `an expired document signer certificate fails the chain`() {
-        // Validity is judged at the verifier's clock, not at signing time.
-        val pki = TestDocuments.pki(
-            signerValidFrom = TestDocuments.date(2014, 1, 1),
-            signerValidTo = TestDocuments.date(2024, 1, 1),
-        )
-        val result = verifier(pki.trustStore())
-            .verify(TestDocuments.securityObject(pki), FakeChip.holding(DATA_GROUPS), false)
+    fun `a document signed while its signer certificate was valid still chains after it expires`() {
+        val pki = expiredSigner()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = TestDocuments.date(2022, 6, 1)))
+
+        assertEquals(CheckVerdict.SUCCEEDED, result.ds.verdict)
+        assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+        assertEquals("Chains to a trusted CSCA at signing time", result.cs.reason)
+    }
+
+    @Test
+    fun `a document signed after its signer certificate expired fails the chain`() {
+        val pki = expiredSigner()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = TestDocuments.date(2025, 6, 1)))
 
         assertEquals(CheckVerdict.SUCCEEDED, result.ds.verdict)
         assertEquals(CheckVerdict.FAILED, result.cs.verdict)
+        assertEquals("No chain to a trusted CSCA at signing time", result.cs.reason)
+    }
+
+    @Test
+    fun `without a signing time the chain is judged when the document signer was issued`() {
+        val pki = expiredSigner()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = null))
+
+        assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+        assertEquals("Chains to a trusted CSCA when the document signer was issued", result.cs.reason)
+    }
+
+    @Test
+    fun `a signing time in the future is not believed, and the chain is judged now`() {
+        val pki = expiredSigner()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = TestDocuments.date(2030, 1, 1)))
+
+        assertEquals(CheckVerdict.SUCCEEDED, result.ds.verdict)
+        assertEquals(CheckVerdict.FAILED, result.cs.verdict)
+        assertEquals("No chain to a trusted CSCA now", result.cs.reason)
+    }
+
+    @Test
+    fun `a signing time outside the signer's validity is tried again now`() {
+        // Pre-dated by the issuer, or a two-digit year read in the wrong
+        // century: the document chained when judged today, and still does.
+        val pki = TestDocuments.pki()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = TestDocuments.date(2023, 6, 1)))
+
+        assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+        assertEquals("Chains to a trusted CSCA now", result.cs.reason)
+    }
+
+    @Test
+    fun `a signing time in the future on a current signer chains now`() {
+        val pki = TestDocuments.pki()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = TestDocuments.date(2030, 1, 1)))
+
+        assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+        assertEquals("Chains to a trusted CSCA now", result.cs.reason)
+    }
+
+    @Test
+    fun `a UTCTime whose digits do not parse is refused when decoded`() {
+        // Why signingTime() can read the date unguarded: such a value never
+        // reaches a verified signature.
+        val garbled = byteArrayOf(0x17, 13) + "2X0601000000Z".toByteArray()
+        assertThrows(ASN1Exception::class.java) { ASN1Primitive.fromByteArray(garbled) }
+    }
+
+    @Test
+    fun `a signing time that is not a time fails the signature`() {
+        val pki = TestDocuments.pki()
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTimeValue = ASN1Integer(2025)))
+
+        assertEquals(CheckVerdict.FAILED, result.ds.verdict)
+    }
+
+    @Test
+    fun `a document signer not yet valid fails the chain now`() {
+        val pki = TestDocuments.pki(
+            signerValidFrom = TestDocuments.date(2027, 1, 1),
+            signerValidTo = TestDocuments.date(2035, 1, 1),
+        )
+        val result = chainOf(pki, TestDocuments.securityObject(pki, signingTime = null))
+
+        assertEquals(CheckVerdict.FAILED, result.cs.verdict)
+        assertEquals("No chain to a trusted CSCA now", result.cs.reason)
+    }
+
+    @Test
+    fun `a signing time under a signature that does not verify is ignored`() {
+        // Signed by another key, so the 2025 date is no one's word. Judged
+        // from the signer's start date instead, the chain holds; at 2025 it
+        // would not. The document still fails on its signature.
+        val pki = expiredSigner()
+        val sod = TestDocuments.securityObject(
+            pki, signWith = TestDocuments.ecKeys().private, signingTime = TestDocuments.date(2025, 6, 1),
+        )
+        val result = chainOf(pki, sod)
+
+        assertEquals(CheckVerdict.FAILED, result.ds.verdict)
+        assertEquals("Chains to a trusted CSCA when the document signer was issued", result.cs.reason)
     }
 
     @Test

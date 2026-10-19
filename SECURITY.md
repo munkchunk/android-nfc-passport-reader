@@ -45,8 +45,14 @@ and credited in the fix unless you would rather not be.
   Authentication cannot prove it is genuine; the report shows Active
   Authentication as `NOT_PRESENT` and chip authentication as absent. That is a
   property of the document.
-- **Certificates checked at today's date** rather than at signing time. This
-  is a known limitation; see [docs/architecture.md](docs/architecture.md).
+- **Document signer keys outlive their certificates.** The chain is judged
+  at the signing time the document records, which the signer itself chooses,
+  or, when it records none, at the document signer certificate's start date,
+  where that certificate's expiry is never reached. Either way a document
+  signer key compromised after its certificate expired can still produce
+  documents that chain. No CRL is consulted either, so a revoked key is not
+  detected. Expired passports are the reason for this
+  trade-off; see [docs/architecture.md](docs/architecture.md).
 - **What an app does with the report.** Deciding whether a result is good
   enough is the application's responsibility.
 - **Vulnerabilities in JMRTD, SCUBA, BouncyCastle or OpenJPEG** themselves.

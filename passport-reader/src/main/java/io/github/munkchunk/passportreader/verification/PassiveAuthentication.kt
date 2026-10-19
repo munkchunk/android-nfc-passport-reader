@@ -32,7 +32,8 @@ import org.bouncycastle.cms.CMSSignedData
  * Nothing here talks to NFC directly. What it needs from the chip comes
  * through [DocumentSource], which a test can back with stored bytes.
  *
- * @param now the time certificates must be valid at
+ * @param now the current time; the chain is judged at the signing time, never
+ *   later than this (see [DocumentSignature])
  */
 internal class PassiveAuthentication(
     private val trustStore: CscaTrustStore,

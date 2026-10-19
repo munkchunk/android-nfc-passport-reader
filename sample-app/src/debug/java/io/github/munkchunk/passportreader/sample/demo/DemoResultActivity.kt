@@ -164,7 +164,7 @@ private fun demoReport() = VerificationReport(
     chipAuthentication = CheckResult(CheckVerdict.SUCCEEDED, "Chip authenticated by PACE-CAM and DG14"),
     activeAuthentication = CheckResult(CheckVerdict.NOT_PRESENT, "Not offered by this chip"),
     documentSignature = CheckResult(CheckVerdict.SUCCEEDED, "EF.SOd signature valid"),
-    certificateChain = CheckResult(CheckVerdict.SUCCEEDED, "Chains to a trusted CSCA"),
+    certificateChain = CheckResult(CheckVerdict.SUCCEEDED, "Chains to a trusted CSCA at signing time"),
     dataGroupHashes = CheckResult(CheckVerdict.SUCCEEDED, "Data Group hashes match"),
     terminalAuthentication = CheckResult(CheckVerdict.NOT_CHECKED, "No terminal certificate available"),
     hashes = listOf(1, 2, 3, 5, 7, 11, 12, 13, 14, 16).map { group ->
@@ -178,8 +178,8 @@ private fun demoReport() = VerificationReport(
     chainCertificates = listOf(DEMO_DSC, DEMO_CSCA),
 )
 
-// Certificates are checked at today's date, so a chain that passes needs
-// certificates valid today, whatever the specimen's own dates.
+// Illustrative dates for display only: nothing checks this static report,
+// and they are kept current so the screen looks like a fresh read.
 private val DEMO_DSC = CertificateDetails(
     role = CertificateRole.DOCUMENT_SIGNER,
     subjectDn = "CN=Document Signer 001,OU=Passport Office,O=Government of Utopia,C=UT",

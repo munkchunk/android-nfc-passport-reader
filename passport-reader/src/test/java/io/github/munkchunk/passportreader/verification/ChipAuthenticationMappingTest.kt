@@ -119,6 +119,27 @@ class ChipAuthenticationMappingTest {
         assertEquals(CheckVerdict.SUCCEEDED, check(chip.data, chip.mappingKey, bytes(cardSecurity)).verdict)
     }
 
+    /**
+     * An expired PACE-CAM passport: its document signer certificate has
+     * expired since EF.CardSecurity was signed, and the chain is judged at
+     * the signing time, so the key is still trusted.
+     */
+    @Test
+    fun `a chip whose document signer has since expired still passes`() {
+        val expired = TestDocuments.pki(
+            signerValidFrom = TestDocuments.date(2021, 1, 1),
+            signerValidTo = TestDocuments.date(2024, 1, 1),
+        )
+        val chip = chip()
+        val cardSecurity = TestDocuments.cardSecurity(
+            expired, listOf(chip.staticKey), signingTime = TestDocuments.date(2022, 6, 1),
+        )
+
+        val result = check(chip.data, chip.mappingKey, bytes(cardSecurity), trustStore = expired.trustStore())
+
+        assertEquals(result.reason, CheckVerdict.SUCCEEDED, result.verdict)
+    }
+
     /** A clone copies the genuine, signed EF.CardSecurity but not the private key behind it. */
     @Test
     fun `a clone with the genuine EF_CardSecurity fails`() {

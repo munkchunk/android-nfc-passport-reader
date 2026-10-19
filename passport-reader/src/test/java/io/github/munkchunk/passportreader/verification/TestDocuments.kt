@@ -6,12 +6,15 @@ import org.bouncycastle.asn1.ASN1EncodableVector
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
 import org.bouncycastle.asn1.ASN1Primitive
 import org.bouncycastle.asn1.ASN1Integer
+import org.bouncycastle.asn1.ASN1Encodable
 import org.bouncycastle.asn1.DEROctetString
 import org.bouncycastle.asn1.DERSequence
 import org.bouncycastle.asn1.DERSet
 import org.bouncycastle.asn1.bsi.BSIObjectIdentifiers
+import org.bouncycastle.asn1.cms.CMSAttributes
 import org.bouncycastle.asn1.cms.ContentInfo
 import org.bouncycastle.asn1.cms.SignedData
+import org.bouncycastle.asn1.cms.Time
 import org.bouncycastle.asn1.icao.DataGroupHash
 import org.bouncycastle.asn1.icao.ICAOObjectIdentifiers
 import org.bouncycastle.asn1.icao.LDSSecurityObject
@@ -22,8 +25,10 @@ import org.bouncycastle.asn1.x509.KeyUsage
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cert.jcajce.JcaX509CertificateHolder
 import org.bouncycastle.cert.jcajce.JcaX509v3CertificateBuilder
+import org.bouncycastle.cms.CMSAttributeTableGenerator
 import org.bouncycastle.cms.CMSProcessableByteArray
 import org.bouncycastle.cms.CMSSignedDataGenerator
+import org.bouncycastle.cms.DefaultSignedAttributeTableGenerator
 import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoGeneratorBuilder
 import org.bouncycastle.crypto.Digest
 import org.bouncycastle.crypto.digests.SHA1Digest
@@ -63,6 +68,9 @@ internal object TestDocuments {
 
     /** The clock the tests run at: inside every "valid" certificate's window. */
     val NOW: Date = date(2026, 9, 25)
+
+    /** When documents are signed unless a test says otherwise: before [NOW], inside the default signer's window. */
+    val SIGNED: Date = date(2025, 6, 1)
 
     private const val SPECIMEN_LINE_1 = "P<UTOERIKSSON<<ANNA<MARIA<<<<<<<<<<<<<<<<<<<"
     private const val SPECIMEN_LINE_2 = "L898902C36UTO7408122F1204159ZE184226B<<<<<10"
@@ -142,19 +150,26 @@ internal object TestDocuments {
      *   own, and anything else produces a signature that cannot verify
      * @param substituteContent groups whose hashes replace the signed ones
      *   after signing, so the signed `messageDigest` no longer matches
+     * @param signingTime the signing-time attribute; null leaves it out
+     * @param signingTimeValue the attribute's value as encoded, for a test
+     *   that needs one no [Date] produces
      */
+    @Suppress("LongParameterList") // one parameter per way a test document can be spoiled
     fun securityObject(
         pki: Pki,
         groups: Map<Int, ByteArray> = DATA_GROUPS,
         algorithms: Algorithms = Algorithms(),
         signWith: PrivateKey = pki.signerKeys.private,
         substituteContent: Map<Int, ByteArray>? = null,
+        signingTime: Date? = SIGNED,
+        signingTimeValue: ASN1Encodable? = signingTime?.let(::Time),
     ): ByteArray {
         val digestAlgorithm = algorithms.digest
         val signedContent = ldsSecurityObject(groups, digestAlgorithm)
         val generator = CMSSignedDataGenerator().apply {
             addSignerInfoGenerator(
                 JcaSimpleSignerInfoGeneratorBuilder().setProvider(provider)
+                    .setSignedAttributeGenerator(signedAttributes(signingTimeValue))
                     .build(algorithms.signature, signWith, pki.signer),
             )
             addCertificate(JcaX509CertificateHolder(pki.signer))
@@ -193,11 +208,12 @@ internal object TestDocuments {
         chipKeys: List<PublicKey>,
         signWith: PrivateKey = pki.signerKeys.private,
         contentType: ASN1ObjectIdentifier = CARD_SECURITY_CONTENT,
+        signingTime: Date? = SIGNED,
     ): ByteArray {
         val infos = chipKeys.mapIndexed { index, key ->
             ChipAuthenticationPublicKeyInfo(key, BigInteger.valueOf(index + 1L)).derObject.encoded
         }
-        return cardSecurityOf(pki, infos, signWith, contentType)
+        return cardSecurityOf(pki, infos, signWith, contentType, signingTime)
     }
 
     /** EF.CardSecurity over SecurityInfos given as encoded bytes, as a chip would hold them. */
@@ -206,17 +222,29 @@ internal object TestDocuments {
         securityInfos: List<ByteArray>,
         signWith: PrivateKey = pki.signerKeys.private,
         contentType: ASN1ObjectIdentifier = CARD_SECURITY_CONTENT,
+        signingTime: Date? = SIGNED,
     ): ByteArray {
         val infos = securityInfos.map { ASN1Primitive.fromByteArray(it) }
         val generator = CMSSignedDataGenerator().apply {
             addSignerInfoGenerator(
                 JcaSimpleSignerInfoGeneratorBuilder().setProvider(provider)
+                    .setSignedAttributeGenerator(signedAttributes(signingTime?.let(::Time)))
                     .build("SHA256withECDSA", signWith, pki.signer),
             )
             addCertificate(JcaX509CertificateHolder(pki.signer))
         }
         val content = DERSet(infos.toTypedArray()).getEncoded("DER")
         return generator.generate(CMSProcessableByteArray(contentType, content), true).encoded
+    }
+
+    /**
+     * BouncyCastle's default signed attributes, whose signing time is the
+     * real clock, with [signingTime] in its place, or none when null.
+     */
+    private fun signedAttributes(signingTime: ASN1Encodable?) = CMSAttributeTableGenerator { parameters ->
+        val defaults = DefaultSignedAttributeTableGenerator().getAttributes(parameters)
+            .remove(CMSAttributes.signingTime)
+        if (signingTime == null) defaults else defaults.add(CMSAttributes.signingTime, signingTime)
     }
 
     /** The hash EF.SOd lists data groups under, and the signature over it. */

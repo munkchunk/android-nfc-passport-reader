@@ -14,6 +14,8 @@ import java.security.cert.PKIXCertPathBuilderResult
 import java.security.cert.X509CertSelector
 import java.security.cert.X509Certificate
 import java.util.Date
+import org.bouncycastle.asn1.cms.CMSAttributes
+import org.bouncycastle.asn1.cms.Time
 import org.bouncycastle.cert.X509CertificateHolder
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cms.CMSSignedData
@@ -34,7 +36,8 @@ import org.bouncycastle.cms.jcajce.JcaSimpleSignerInfoVerifierBuilder
  * EF.SOd is checked this way, and so is EF.CardSecurity when PACE-CAM needs
  * the chip's public key from it.
  *
- * @param now the time certificates must be valid at
+ * @param now the current time. The chain is judged at the signing time,
+ *   never later than this; see [validationTime].
  */
 internal class DocumentSignature(
     private val trustStore: CscaTrustStore,
@@ -48,11 +51,16 @@ internal class DocumentSignature(
     /** Checks [signed], read from the chip as [file], which names it in every reason. */
     fun verify(signed: CMSSignedData, file: String): Result {
         val signer = checkDocumentSigner(signed, file)
-        val chain = checkChain(signer.certificate)
+        val chain = checkChain(signer.certificate, signer.signingTime)
         return Result(signer.result, chain.result, chain.certificates)
     }
 
-    private class SignerCheck(val result: CheckResult, val certificate: X509Certificate?)
+    /** [signingTime] is set only when the signature verified, as only then is it the issuer's. */
+    private class SignerCheck(
+        val result: CheckResult,
+        val certificate: X509Certificate?,
+        val signingTime: Date? = null,
+    )
 
     private fun checkDocumentSigner(signed: CMSSignedData, file: String): SignerCheck {
         // ICAO 9303-10 allows exactly one SignerInfo in EF.SOd, and BSI
@@ -79,12 +87,12 @@ internal class DocumentSignature(
             // purely a signature check: whether the certificate was valid is
             // the chain's question, answered once, against the trust store.
             val verifier = JcaSimpleSignerInfoVerifierBuilder().setProvider(provider).build(certificate.publicKey)
-            val verdict = if (signer.verify(verifier)) {
-                CheckResult(CheckVerdict.SUCCEEDED, "$file signature valid")
+            if (signer.verify(verifier)) {
+                val valid = CheckResult(CheckVerdict.SUCCEEDED, "$file signature valid")
+                SignerCheck(valid, certificate, signingTime(signer))
             } else {
-                CheckResult(CheckVerdict.FAILED, "$file signature does not verify")
+                SignerCheck(CheckResult(CheckVerdict.FAILED, "$file signature does not verify"), certificate)
             }
-            SignerCheck(verdict, certificate)
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // Deliberately broad: BouncyCastle reports a messageDigest mismatch,
             // an unknown algorithm and a malformed signature as different
@@ -93,7 +101,12 @@ internal class DocumentSignature(
             SignerCheck(CheckResult(CheckVerdict.FAILED, "$file signature does not verify"), null)
         }
 
-    private class ChainCheck(val result: CheckResult, val certificates: List<X509Certificate>)
+    /** [cause] is why no path was built, for the log only. */
+    private class ChainCheck(
+        val result: CheckResult,
+        val certificates: List<X509Certificate>,
+        val cause: String? = null,
+    )
 
     /**
      * Builds a path from [documentSigner] to a CSCA trust anchor with the
@@ -101,26 +114,74 @@ internal class DocumentSignature(
      * trust anchor last.
      *
      * Revocation is not checked: the trust store holds CSCA certificates from
-     * a master list, not CRLs. Certificates must be valid at [now], so a
-     * document whose signer certificate has expired fails here even if it was
-     * valid when the document was signed.
+     * a master list, not CRLs. Certificates must be valid at the time
+     * [validationTime] gives, so a document signed while its signer
+     * certificate was valid still chains after that certificate expires. A
+     * chain that fails then is tried again at [now]: a signing time outside
+     * the signer's validity - pre-dated, or a two-digit year read in the
+     * wrong century - would otherwise fail a document that chains today.
      */
-    private fun checkChain(documentSigner: X509Certificate?): ChainCheck = when {
+    private fun checkChain(documentSigner: X509Certificate?, signingTime: Date?): ChainCheck = when {
         documentSigner == null ->
             ChainCheck(CheckResult(CheckVerdict.FAILED, "No document signer certificate"), emptyList())
         trustStore.anchors.isEmpty() ->
             ChainCheck(CheckResult(CheckVerdict.FAILED, "No CSCA certificates loaded"), listOf(documentSigner))
-        else -> buildChain(documentSigner)
+        else -> {
+            val current = now()
+            val at = validationTime(signingTime, documentSigner, current)
+            val chain = buildChain(documentSigner, at)
+            val decided = if (chain.result.verdict == CheckVerdict.SUCCEEDED || at.date == current) {
+                chain
+            } else {
+                // When neither holds, the first judgement is the one reported.
+                buildChain(documentSigner, ValidationTime(current, "now"))
+                    .takeIf { it.result.verdict == CheckVerdict.SUCCEEDED } ?: chain
+            }
+            if (decided.result.verdict == CheckVerdict.FAILED) {
+                NfcLog.w(TAG, "${decided.result.reason}: ${decided.cause}")
+            }
+            decided
+        }
     }
 
-    private fun buildChain(documentSigner: X509Certificate): ChainCheck {
+    /** When the chain is judged, and how the report says so. */
+    private class ValidationTime(val date: Date, val described: String)
+
+    /**
+     * The signing time if the signed file carries one, otherwise the document signer
+     * certificate's start date: the issuer cannot have signed before that.
+     * Either way never later than [current], so a document claiming a future
+     * signing time is judged as it stands today.
+     */
+    private fun validationTime(signingTime: Date?, documentSigner: X509Certificate, current: Date): ValidationTime {
+        val chosen = signingTime?.let { ValidationTime(it, "at signing time") }
+            ?: ValidationTime(documentSigner.notBefore, "when the document signer was issued")
+        return if (chosen.date.after(current)) ValidationTime(current, "now") else chosen
+    }
+
+    /**
+     * The signing-time attribute (RFC 5652 §11.3), which ICAO 9303-10 allows
+     * but does not require; null when absent. Only called once the signature
+     * has verified, so the value is already known to be a Time: BouncyCastle
+     * 1.86 rejects a UTCTime whose digits do not parse when it decodes the
+     * file, and `verify` throws on a value of any other type, failing the
+     * signature.
+     */
+    private fun signingTime(signer: SignerInformation): Date? =
+        signer.signedAttributes?.get(CMSAttributes.signingTime)
+            ?.attrValues?.getObjectAt(0)
+            ?.let { Time.getInstance(it).date }
+
+    private fun buildChain(documentSigner: X509Certificate, at: ValidationTime): ChainCheck {
+        NfcLog.d(TAG, "Judging the chain ${at.described}")
+        NfcLog.personal(TAG) { "Chain judged at ${at.date}" }
         val alone = listOf(documentSigner)
         val parameters = PKIXBuilderParameters(
             trustStore.anchors,
             X509CertSelector().apply { certificate = documentSigner },
         ).apply {
             isRevocationEnabled = false
-            date = now()
+            date = at.date
             addCertStore(CertStore.getInstance("Collection", CollectionCertStoreParameters(alone), provider))
             trustStore.certStores.forEach(::addCertStore)
         }
@@ -129,10 +190,11 @@ internal class DocumentSignature(
             // A PKIX path starts at the target and stops short of the anchor.
             val chain = built.certPath.certificates.filterIsInstance<X509Certificate>() +
                 listOfNotNull(built.trustAnchor.trustedCert)
-            ChainCheck(CheckResult(CheckVerdict.SUCCEEDED, "Chains to a trusted CSCA"), chain)
+            ChainCheck(CheckResult(CheckVerdict.SUCCEEDED, "Chains to a trusted CSCA ${at.described}"), chain)
         } catch (e: CertPathBuilderException) {
-            NfcLog.w(TAG, "No path from the document signer to a trust anchor: ${e.message}")
-            ChainCheck(CheckResult(CheckVerdict.FAILED, "No chain to a trusted CSCA"), alone)
+            // Debug only: a retry at now may yet succeed; checkChain warns if nothing did.
+            NfcLog.d(TAG, "No path from the document signer to a trust anchor ${at.described}: ${e.message}")
+            ChainCheck(CheckResult(CheckVerdict.FAILED, "No chain to a trusted CSCA ${at.described}"), alone, e.message)
         }
     }
 

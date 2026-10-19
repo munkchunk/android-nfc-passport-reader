@@ -200,9 +200,28 @@ the signer is not chained to a BSI root, so authenticity rests on the HTTPS
 download and on checking the printed signer. Six countries have no
 anchor in the BSI list; see [NOTICE.md](../NOTICE.md).
 
-Certificates are checked for validity today, not at the document's signing
-time, so a passport whose document signer certificate has since expired fails
-the chain check.
+The chain is judged at the time the document was signed: EF.SOd's CMS
+signing-time attribute when the signature verifies, otherwise the document
+signer certificate's start date, and never later than now. A passport signed
+while its document signer certificate was valid therefore still chains after
+that certificate expires, which is the usual state of an expired passport. A
+chain that fails at that time is tried again at now, so a signing time
+outside the signer's validity (pre-dated, or a two-digit year read in the
+wrong century) cannot fail a document that chains today. The reason in
+`certificateChain` says which time decided it: "at signing time", "when the
+document signer was issued" or "now". EF.CardSecurity is judged the same
+way. Whether the document itself has expired is a separate question for the
+app.
+
+The cost is that the document signer certificate's expiry is not enforced.
+The signing time is the signer's own claim, and a document without one is
+judged at the certificate's start date, so its expiry never comes into it.
+Either way, a document signer key compromised after its certificate expired
+can still sign documents that chain. The passports tested so far carry no
+signing time, so in practice the start date is the common case. PKIX does
+not check a trust anchor's own validity dates, at any time. Revocation
+is not checked either, as the trust store comes from a master list, with no
+CRLs. SECURITY.md says the same.
 
 ## Errors
 
@@ -237,7 +256,6 @@ the report, which are diagnostics apps may show but are not localised.
 - TD3 passports only; no TD1 or TD2 identity cards.
 - Six countries (GH, ID, IR, KZ, NG, YE) have no CSCA anchor in the bundled
   list.
-- Certificates are checked for validity now, not at signing time.
 - `dataGroupHashes` can pass with groups uncompared (DG3, DG4, refused
   optional groups); check each `DataGroupHash`.
 - Never exercised on a real chip: Terminal Authentication, PACE-CAM, Active
