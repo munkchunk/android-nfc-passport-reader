@@ -35,6 +35,10 @@ thread for a real failure.
 work, and `NfcPassportReader` runs it with `runInterruptible` on
 `Dispatchers.IO`, so cancelling a read interrupts it and reports nothing.
 
+**`NfcPassportReader` has no `close()`.** Its coroutine scope runs a single
+job, building the trust store, which ends within a few seconds. Nothing
+outlives that, so there is nothing for an app to release.
+
 **Tag hand-off is per manager.** `NfcTagBroadcaster` belongs to one
 `NfcPassportReaderManager` rather than being global, so two managers cannot
 take each other's tags.

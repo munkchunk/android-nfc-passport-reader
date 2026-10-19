@@ -59,6 +59,12 @@ class NfcPassportReader(
      * not on the tag or the MRZ - so it is started here rather than when a
      * passport appears, and is almost always ready by the time someone has
      * positioned their phone.
+     *
+     * The scope is never cancelled, and the class has no `close()`, on
+     * purpose: it runs this one job and nothing else, the job ends within a
+     * few seconds whatever happens, and cancelling it would only leave the
+     * store unbuilt for a reader still in use. A reader dropped early keeps
+     * itself and [context] reachable until the job ends, and no longer.
      */
     private val trustStoreScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val trustStoreDeferred: Deferred<CscaTrustStore> =
