@@ -14,5 +14,10 @@
 # stops on the missing classes in any app that minifies.
 -dontwarn javax.naming.**
 
-# --- If you reference your own reader classes via reflection ---
--keep class io.github.munkchunk.passportreader.** { *; }
+# The library's own classes need no blanket keep: nothing in it is reached by
+# reflection. Its Passport and report types are @Parcelize, and Parcel finds
+# CREATOR by name, so that field must survive in apps whose R8 setup does not
+# already keep it (proguard-android-optimize.txt does).
+-keepclassmembers class io.github.munkchunk.passportreader.** implements android.os.Parcelable {
+    public static final ** CREATOR;
+}
