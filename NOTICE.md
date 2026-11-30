@@ -95,8 +95,8 @@ and 12-21x faster.
 `passport-reader/src/main/assets/csca/` contains exactly the certificates
 published in the German BSI CSCA master list:
 
-- `trust-anchors.pem` — 509 self-signed CSCA certificates, used as trust anchors
-- `link-certificates.pem` — 79 link certificates, used for chain building only
+- `trust-anchors.pem` — 528 self-signed CSCA certificates, used as trust anchors
+- `link-certificates.pem` — 81 link certificates, used for chain building only
 
 **Source.** The BSI publishes a CSCA master list as a CMS SignedData blob whose
 encapsulated content is an ICAO `CscaMasterList` (`id-icao-cscaMasterList`,
@@ -116,7 +116,7 @@ what the library expects: `CscaCertificates.addBundles` anchors only the
 self-signed roots, and puts them and the links together in the `CertStore`.
 Run it with `--dry-run` to inspect the result without touching the assets.
 
-The snapshot currently bundled is `DE_ML_2026-05-28-08-28-45.ml`, signed by:
+The snapshot currently bundled is `DE_ML_2026-10-01-11-50-52.ml`, signed by:
 
 ```
 subject = C=DE, O=bund, OU=bsi, serialNumber=0039, CN=CSCA Master List Signer
