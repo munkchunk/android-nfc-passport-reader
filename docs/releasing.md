@@ -69,10 +69,15 @@ SHA-256 04:C4:F9:CF:49:A5:E7:26:0D:65:60:F9:FB:09:CA:9D:82:02:A3:34:53:27:F8:DE:
 
 ## Each release
 
-1. **Set the version.** Change `VERSION_NAME`, and anything in `README.md`
-   that quotes it, and commit on `main`. `tools/checks.sh --staged` must pass.
-2. **Push `main` and wait for CI** to go green on that commit. CI builds debug
-   only, so the next step is the only test of the release build.
+1. **Check the CSCA bundle is current.** `tools/update-csca-masterlist.sh
+   --dry-run` names the newest BSI master list; if it is newer than the one
+   the bundle came from, refresh the bundle first, as a change of its own.
+2. **Set the version by pull request.** `main` is protected, so change
+   `VERSION_NAME`, and anything in `README.md` that quotes it, on a branch,
+   and open a pull request. `tools/checks.sh --staged` must pass before the
+   commit, and the `checks` job before the merge. CI builds debug only, so
+   the next step is the only test of the release build. After merging, pull
+   `main`.
 3. **Device test the release build**, not the debug one: it is minified, and
    R8 is the likeliest thing to break a read. Android will not install it over
    a debug build, which is signed with a different key, so uninstall that
