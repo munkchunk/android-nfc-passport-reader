@@ -125,8 +125,36 @@ head_ "Tests"
 # These cover MRZ parsing, dates, check digits and the parcelling of the data
 # model. They do not cover the chip read path at all. Green here means those
 # are still right, nothing more.
-run ":sample-app:testDebugUnitTest"      gradle :sample-app:testDebugUnitTest
-run ":passport-reader:testDebugUnitTest" gradle :passport-reader:testDebugUnitTest
+#
+# Gradle's own failure output gives only a count ("217 tests completed, 4
+# failed"), so a failing run also lists each failed test and the first line
+# of its failure, from the JUnit XML results.
+failed_tests() {
+    local dir="$1/build/test-results/testDebugUnitTest"
+    [[ -d "$dir" ]] || return 0
+    python3 -I - "$dir" <<'PY' | sed 's/^/        /'
+import pathlib, sys, xml.etree.ElementTree as ET
+for f in sorted(pathlib.Path(sys.argv[1]).glob("*.xml")):
+    for case in ET.parse(f).getroot().iter("testcase"):
+        for bad in list(case.findall("failure")) + list(case.findall("error")):
+            first = (bad.get("message") or bad.text or "").strip().splitlines()
+            print(f"{case.get('classname')}.{case.get('name')}")
+            print(f"    {first[0][:200] if first else '(no message)'}")
+PY
+}
+
+run_tests() {
+    local module="$1"
+    local before=${#FAILED[@]}
+    run ":$module:testDebugUnitTest" gradle ":$module:testDebugUnitTest"
+    if (( ${#FAILED[@]} > before )); then
+        printf '        Failed tests:\n'
+        failed_tests "$module"
+    fi
+}
+
+run_tests sample-app
+run_tests passport-reader
 
 # ---------------------------------------------------------------------------
 head_ "Static analysis"
