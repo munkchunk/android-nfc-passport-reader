@@ -39,7 +39,9 @@ and credited in the fix unless you would rather not be.
 ## Not in scope
 
 - **The six countries with no bundled CSCA anchor** (GH, ID, IR, KZ, NG, YE).
-  Their passports fail Passive Authentication by design; see
+  Their passports fail Passive Authentication by design, and Chip and Active
+  Authentication cannot succeed for them: a key the chip proves is reported
+  as `NOT_CHECKED`, since it cannot be traced to an issuer. See
   [NOTICE.md](NOTICE.md).
 - **Checks the chip does not support.** A chip without Chip or Active
   Authentication cannot prove it is genuine; the report shows Active

@@ -134,8 +134,8 @@ specification's own two-entry example.
 | BAC | Access, using a key from the MRZ | Yes, when the chip has no EF.CardAccess | Yes |
 | PACE | Access, with a stronger key exchange than BAC | Yes. A document that offers PACE is never read with BAC. | Yes, generic mapping. Integrated mapping has not been seen. |
 | PACE-CAM | Access and chip authenticity in one step | Yes. See below. | No. Tested against ICAO's worked example. |
-| Chip authentication | The chip holds a private key it cannot reveal, so it is not a clone | Yes, from DG14 | Yes |
-| Active authentication | The same, by an older method | Yes, from DG15, RSA and ECDSA | No |
+| Chip authentication | The chip holds the private key for the public key in DG14, which the issuer signed, so it is not a clone | Yes, from DG14 | Yes |
+| Active authentication | The same, for the key in DG15, by an older method | Yes, from DG15, RSA and ECDSA | No |
 | Terminal authentication | The reader is authorised by the issuing state | Only with credentials you supply | No |
 | Passive authentication | The data is what the issuer signed | Yes | Yes |
 
@@ -161,7 +161,26 @@ The result is the report's chip authentication verdict:
   about the chip.
 
 A chip that also offers chip authentication through DG14 gets that too, because
-terminal authentication needs it. A PACE-CAM failure outranks a DG14 success.
+terminal authentication needs it. When PACE-CAM could be checked, its verdict
+decides: a PACE-CAM failure outranks a DG14 success, and a PACE-CAM success
+stands even when DG14's check fails, with a reason that says so. When PACE-CAM
+could not be checked, DG14's verdict stands.
+
+### Held to the issuer's key
+
+Chip authentication and active authentication show that the chip holds the
+private key for the public key it presented, and a clone can do that with a
+key of its own. So a proof counts only for the key in DG14 or DG15 exactly
+as EF.SOd signs it: the bytes passive authentication hashed and matched,
+never a separate read. A proof of any other key fails, as does one when
+EF.SOd's signature does not verify, and one whose signature holds but has no
+chain to a trusted CSCA is not checked.
+
+Chip authentication runs during the read, so only a success is held to the
+signed DG14 afterwards; one that failed or never ran keeps its own verdict.
+Active authentication runs after passive authentication and sends no
+challenge unless the key is the issuer's. See
+[architecture.md](architecture.md#verification).
 
 EF.CardAccess, which tells a reader which PACE variants the chip offers, is
 not signed. A clone could edit it to offer ordinary PACE instead of PACE-CAM,

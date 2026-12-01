@@ -185,6 +185,9 @@ EF.CardSecurity, with the signature and chain both holding.
 | Signature good, but no chain to a trusted CSCA | `NOT_CHECKED` |
 | Signature and chain hold, and the key is in the signed file | the protocol's own outcome |
 
+For Chip Authentication the table applies to a success; one that failed or
+never ran keeps its own verdict.
+
 When PACE-CAM was checked, its verdict decides: it is held to
 EF.CardSecurity, so a PACE-CAM success stands even when DG14's check fails,
 and its reason says so. When PACE-CAM could not be checked, DG14's verdict
