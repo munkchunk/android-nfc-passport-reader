@@ -14,7 +14,8 @@ import kotlinx.parcelize.Parcelize
  * Passive Authentication is three checks: [documentSignature],
  * [certificateChain] and [dataGroupHashes]. Together they show the data was
  * issued and not altered. [chipAuthentication] and [activeAuthentication] show
- * the chip itself is genuine rather than a copy.
+ * the chip itself is genuine rather than a copy. Each succeeds only for a key
+ * the issuer signed, so a clone that proves a key of its own fails them.
  */
 @Parcelize
 data class VerificationReport(
@@ -37,11 +38,19 @@ data class VerificationReport(
     val dataGroupHashes: CheckResult? = null,
     /**
      * Chip Authentication through DG14, or PACE-CAM's chip proof checked
-     * against EF.CardSecurity. [CheckVerdict.NOT_PRESENT] when the chip offers
-     * neither.
+     * against EF.CardSecurity. Succeeds only when the key the chip proved is
+     * in a signed file whose signature and chain both held;
+     * [CheckVerdict.NOT_CHECKED] when the signature held but no chain to a
+     * trusted CSCA could be built. [CheckVerdict.NOT_PRESENT] when the chip
+     * offers neither.
      */
     val chipAuthentication: CheckResult? = null,
-    /** Active Authentication: the chip signs a fresh challenge with DG15's key. */
+    /**
+     * Active Authentication: the chip signs a fresh challenge with DG15's key.
+     * The challenge is sent only when DG15 matched its signed hash and
+     * EF.SOd's signature and chain held; [CheckVerdict.NOT_CHECKED] when the
+     * signature held but no chain could be built.
+     */
     val activeAuthentication: CheckResult? = null,
     /**
      * Terminal Authentication, which grants access to DG3 and DG4. Needs the

@@ -157,8 +157,8 @@ lists it.
 | `documentSignature` | EF.SOd's signature verifies against the document signer certificate | `verification/PassiveAuthentication` |
 | `certificateChain` | The document signer chains to a trusted CSCA | `verification/PassiveAuthentication` |
 | `dataGroupHashes` | Every data group read hashes to EF.SOd's value | `verification/PassiveAuthentication` |
-| `chipAuthentication` | Chip Authentication, or PACE-CAM's chip proof checked against EF.CardSecurity; `NOT_PRESENT` when the chip offers neither | `PassportNFC`, `verification/ChipAuthenticationMapping` |
-| `activeAuthentication` | Active Authentication: the chip signs a fresh challenge with DG15's key | `verification/ActiveAuthentication` |
+| `chipAuthentication` | Chip Authentication, or PACE-CAM's chip proof checked against EF.CardSecurity, each held to the key the issuer signed; `NOT_PRESENT` when the chip offers neither | `PassportNFC`, `verification/SignedKeyBinding`, `verification/ChipAuthenticationMapping` |
+| `activeAuthentication` | Active Authentication: the chip signs a fresh challenge with the key in the signed DG15 | `verification/SignedKeyBinding`, `verification/ActiveAuthentication` |
 | `terminalAuthentication` | Terminal Authentication (not reachable through the public API yet) | `PassportNFC` |
 
 The report also carries `hashes`, one `DataGroupHash` per group EF.SOd lists,
@@ -171,6 +171,26 @@ BouncyCastle, not JMRTD. It hashes the bytes exactly as the chip sent them: a
 parsed file re-encoded is not guaranteed to be byte-identical. JMRTD caches
 every file it has read for the life of the session, so verification asks for
 each group again at no extra cost over the air.
+
+**A chip's proof counts only for the issuer's key.** Chip Authentication and
+Active Authentication show that the chip holds the private key for the
+public key it presented, which a clone can do with a key of its own. So each
+is held to the key in a signed file: the DG14 or DG15 bytes Passive
+Authentication hashed and matched, or for PACE-CAM a verified
+EF.CardSecurity, with the signature and chain both holding.
+
+| Signed data | Verdict |
+|---|---|
+| The key's file differs from what EF.SOd signs, or the signature fails | `FAILED` |
+| Signature good, but no chain to a trusted CSCA | `NOT_CHECKED` |
+| Signature and chain hold, and the key is in the signed file | the protocol's own outcome |
+
+Chip Authentication has to run during the read, before Passive
+Authentication, so it keeps the DG14 bytes it used and
+`verification/SignedKeyBinding` compares them byte for byte with the hashed
+ones afterwards. Active Authentication runs after Passive Authentication and
+sends no challenge unless the key is the issuer's. Neither relies on the
+chip answering a second read of a file the same way as the first.
 
 **EF.CardAccess is unsigned**, so a cloned chip could hide PACE in it and
 force the weaker BAC. ICAO 9303-11 §4.2 requires holding it to the signed list

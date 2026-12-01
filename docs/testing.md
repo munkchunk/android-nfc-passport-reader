@@ -15,8 +15,10 @@ Unit tests cover what can be tested away from a chip:
 - **Library:** Passive and Active Authentication against documents generated
   at test time with BouncyCastle (a wrong signing key, hashes swapped after
   signing, an untrusted CSCA, a tampered group, a cloned chip, a replayed
-  answer); PACE-CAM against ICAO 9303-11 Appendix I; EF.CardAccess against
-  DG14; DG2 face details in both encodings; parcelling at API 29 and 33;
+  answer); chip and Active Authentication held to the signed key (a clone's
+  own key, a chip showing different files to different checks); PACE-CAM
+  against ICAO 9303-11 Appendix I; EF.CardAccess against DG14; DG2 face
+  details in both encodings; parcelling at API 29 and 33;
   data-group mapping and DG16 parsing; error classification from observed
   exception chains; when PACE retries; chip-authentication key choice;
   terminal credentials; CSCA loading.
