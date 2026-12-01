@@ -7,6 +7,8 @@ import io.github.munkchunk.passportreader.verification.TestDocuments.DATA_GROUPS
 import io.github.munkchunk.passportreader.verification.TestDocuments.FakeChip
 import io.github.munkchunk.passportreader.verification.TestDocuments.NOW
 import org.junit.Assert.assertEquals
+import java.security.KeyPair
+import java.security.PublicKey
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Test
@@ -15,9 +17,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Chip Authentication through DG14 is judged against the DG14 that EF.SOd
- * signs: the protocol completing proves only that the chip holds the private
- * key for whatever DG14 it showed.
+ * Chip Authentication and Active Authentication are judged against the key
+ * EF.SOd signs: either protocol succeeding proves only that the chip holds
+ * the private key for whatever DG14 or DG15 it showed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [33])
@@ -96,5 +98,103 @@ class SignedKeyBindingTest {
         assertSame(failed, bind(signedDg14, passive, failed))
         assertSame(absent, bind(null, passive, absent))
         assertNull(bind(null, passive, null))
+    }
+
+    // ------------------------------------------------- Active Authentication
+
+    /**
+     * A chip that signs challenges with [answer] and counts them. A group in
+     * [afterFirstRead] is served from there on every read after the first.
+     */
+    private class AaChip(
+        groups: Map<Int, ByteArray>,
+        answer: (ByteArray) -> ByteArray,
+        private val afterFirstRead: Map<Int, ByteArray> = emptyMap(),
+    ) : DocumentSource {
+        private val first = groups.mapValues { DataGroupRead.Bytes(it.value) }
+        private val read = mutableSetOf<Int>()
+        private val sign = answer
+        var challenges = 0
+
+        override fun readDataGroup(number: Int): DataGroupRead {
+            val later = afterFirstRead[number]?.takeIf { number in read }
+            read += number
+            return later?.let { DataGroupRead.Bytes(it) } ?: first[number] ?: DataGroupRead.Refused(0x6A82)
+        }
+
+        override fun activeAuthenticate(key: PublicKey, challenge: ByteArray): ByteArray {
+            challenges++
+            return sign(challenge)
+        }
+    }
+
+    private val genuineAa: KeyPair = TestDocuments.rsaKeys(1024)
+    private val cloneAa: KeyPair = TestDocuments.rsaKeys(1024)
+    private val withDg15 = DATA_GROUPS + (15 to TestDocuments.dg15(genuineAa))
+
+    private fun activeAuthentication(trust: CscaTrustStore, sod: ByteArray, chip: AaChip) =
+        SignedKeyBinding.activeAuthentication(
+            PassiveAuthentication(trust, now = { NOW }).verify(sod, chip, false),
+            chip,
+        )
+
+    @Test
+    fun `a chip signing with the key in the signed DG15 is authenticated`() {
+        val pki = TestDocuments.pki()
+        val chip = AaChip(withDg15, TestDocuments.rsaChip(genuineAa))
+        val result = activeAuthentication(pki.trustStore(), TestDocuments.securityObject(pki, withDg15), chip)
+        assertEquals(result.reason, CheckVerdict.SUCCEEDED, result.verdict)
+    }
+
+    @Test
+    fun `an EC key takes its signature algorithm from the signed DG14`() {
+        val pki = TestDocuments.pki()
+        val ec = TestDocuments.ecKeys()
+        val groups = DATA_GROUPS + (14 to TestDocuments.dg14WithEcdsaSha256()) + (15 to TestDocuments.dg15(ec))
+        val chip = AaChip(groups, TestDocuments.ecChip(ec))
+        val result = activeAuthentication(pki.trustStore(), TestDocuments.securityObject(pki, groups), chip)
+        assertEquals(result.reason, CheckVerdict.SUCCEEDED, result.verdict)
+    }
+
+    @Test
+    fun `a clone whose DG15 carries its own key fails without being challenged`() {
+        val pki = TestDocuments.pki()
+        val clone = DATA_GROUPS + (15 to TestDocuments.dg15(cloneAa))
+        val chip = AaChip(clone, TestDocuments.rsaChip(cloneAa))
+        val result = activeAuthentication(pki.trustStore(), TestDocuments.securityObject(pki, withDg15), chip)
+        assertEquals(result.reason, CheckVerdict.FAILED, result.verdict)
+        assertEquals(0, chip.challenges)
+    }
+
+    @Test
+    fun `a chip showing the signed DG15 to the hash check and its own key afterwards fails`() {
+        val pki = TestDocuments.pki()
+        val chip = AaChip(
+            withDg15,
+            TestDocuments.rsaChip(cloneAa),
+            afterFirstRead = mapOf(15 to TestDocuments.dg15(cloneAa)),
+        )
+        val result = activeAuthentication(pki.trustStore(), TestDocuments.securityObject(pki, withDg15), chip)
+        assertEquals(result.reason, CheckVerdict.FAILED, result.verdict)
+    }
+
+    @Test
+    fun `an EF_SOd whose signature does not verify fails AA without a challenge`() {
+        val pki = TestDocuments.pki()
+        val sod = TestDocuments.securityObject(pki, withDg15, signWith = TestDocuments.ecKeys().private)
+        val chip = AaChip(withDg15, TestDocuments.rsaChip(genuineAa))
+        val result = activeAuthentication(pki.trustStore(), sod, chip)
+        assertEquals(result.reason, CheckVerdict.FAILED, result.verdict)
+        assertEquals(0, chip.challenges)
+    }
+
+    @Test
+    fun `an issuer with no trust anchor leaves AA not checked, without a challenge`() {
+        val issuer = TestDocuments.pki(country = "UT")
+        val trusted = TestDocuments.pki(country = "ZZ")
+        val chip = AaChip(withDg15, TestDocuments.rsaChip(genuineAa))
+        val result = activeAuthentication(trusted.trustStore(), TestDocuments.securityObject(issuer, withDg15), chip)
+        assertEquals(result.reason, CheckVerdict.NOT_CHECKED, result.verdict)
+        assertEquals(0, chip.challenges)
     }
 }

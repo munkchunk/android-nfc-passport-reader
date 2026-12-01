@@ -325,7 +325,8 @@ internal object TestDocuments {
             return groups[number] ?: DataGroupRead.Refused(0x6A82)
         }
 
-        override fun activeAuthenticate(challenge: ByteArray): ByteArray = activeAuthentication(challenge)
+        override fun activeAuthenticate(key: PublicKey, challenge: ByteArray): ByteArray =
+            activeAuthentication(challenge)
 
         companion object {
             fun holding(groups: Map<Int, ByteArray>) = FakeChip(groups.mapValues { DataGroupRead.Bytes(it.value) })

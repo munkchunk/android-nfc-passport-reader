@@ -308,7 +308,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      * verdicts to [verificationState].
      */
     fun verifySecurity(): VerificationState {
-        val source = ChipDocumentSource(service, MAX_BLOCK_SIZE, dg15File?.publicKey)
+        val source = ChipDocumentSource(service, MAX_BLOCK_SIZE)
         securityObjectBytes = (source.readSecurityObject() as? DataGroupRead.Bytes)?.value
 
         val terminalAuthenticated = verificationState.eac?.verdict == CheckVerdict.SUCCEEDED
@@ -331,10 +331,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
 
         // Without DG15 the read flow has already said why: not present, or not readable.
         if (dg15File != null) {
-            val dg15 = (source.readDataGroup(DG15) as? DataGroupRead.Bytes)?.value
-            val dg14 = (source.readDataGroup(DG14) as? DataGroupRead.Bytes)?.value
-            verificationState.aa = dg15?.let { ActiveAuthentication().verify(it, dg14, source) }
-                ?: CheckResult(CheckVerdict.NOT_CHECKED, "DG15 could not be read")
+            verificationState.aa = SignedKeyBinding.activeAuthentication(passive, source)
         }
 
         val hashes = passive.hashes.entries.joinToString(" ") { (group, result) ->

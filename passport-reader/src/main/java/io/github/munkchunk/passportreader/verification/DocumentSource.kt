@@ -1,5 +1,7 @@
 package io.github.munkchunk.passportreader.verification
 
+import java.security.PublicKey
+
 /**
  * Everything [PassiveAuthentication] and [ActiveAuthentication] need from the
  * chip, and nothing more.
@@ -17,9 +19,11 @@ internal interface DocumentSource {
 
     /**
      * Sends [challenge] to the chip's Active Authentication (INTERNAL
-     * AUTHENTICATE, ICAO 9303-11) and returns the chip's signature.
+     * AUTHENTICATE, ICAO 9303-11) and returns the chip's signature. [key] is
+     * the DG15 key the answer will be checked against; the chip layer uses it
+     * only to size the answer it asks for.
      */
-    fun activeAuthenticate(challenge: ByteArray): ByteArray
+    fun activeAuthenticate(key: PublicKey, challenge: ByteArray): ByteArray
 }
 
 /** The outcome of asking the chip for one data group. */

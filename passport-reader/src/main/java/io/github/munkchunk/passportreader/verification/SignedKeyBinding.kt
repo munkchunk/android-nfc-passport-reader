@@ -21,7 +21,9 @@ import io.github.munkchunk.passportreader.utils.NfcLog
 internal object SignedKeyBinding {
 
     private const val TAG = "CHIP_AUTH"
+    private const val AA_TAG = "ActiveAuthentication"
     private const val DG14 = 14
+    private const val DG15 = 15
 
     /**
      * The Chip Authentication verdict once Passive Authentication is known.
@@ -49,13 +51,39 @@ internal object SignedKeyBinding {
         }
     }
 
-    private fun failed(reason: String): CheckResult {
-        NfcLog.w(TAG, reason)
+    /**
+     * Active Authentication against the key in the DG15 Passive Authentication
+     * hashed, and only when that key is the issuer's: no challenge is sent
+     * otherwise, since the answer could prove nothing. An EC key takes its
+     * signature algorithm from the signed DG14.
+     *
+     * @return FAILED when DG15 is not as EF.SOd signs it or EF.SOd's signature
+     *   did not verify; NOT_CHECKED when the signature held but the chain could
+     *   not be built; otherwise the outcome of the challenge
+     */
+    fun activeAuthentication(
+        passive: PassiveAuthResult,
+        source: DocumentSource,
+        verifier: ActiveAuthentication = ActiveAuthentication(),
+    ): CheckResult {
+        val signed = passive.hashes[DG15]?.verifiedContent
+        return when {
+            passive.ds.verdict != CheckVerdict.SUCCEEDED ->
+                failed("AA: EF.SOd's signature did not verify, so DG15's key is not the issuer's", AA_TAG)
+            signed == null -> failed("AA: DG15 is not as EF.SOd signs it", AA_TAG)
+            passive.cs.verdict != CheckVerdict.SUCCEEDED ->
+                notChecked("AA: DG15's issuer is not verified, so its key was not tried", AA_TAG)
+            else -> verifier.verify(signed, passive.hashes[DG14]?.verifiedContent, source)
+        }
+    }
+
+    private fun failed(reason: String, tag: String = TAG): CheckResult {
+        NfcLog.w(tag, reason)
         return CheckResult(CheckVerdict.FAILED, reason)
     }
 
-    private fun notChecked(reason: String): CheckResult {
-        NfcLog.w(TAG, reason)
+    private fun notChecked(reason: String, tag: String = TAG): CheckResult {
+        NfcLog.w(tag, reason)
         return CheckResult(CheckVerdict.NOT_CHECKED, reason)
     }
 }

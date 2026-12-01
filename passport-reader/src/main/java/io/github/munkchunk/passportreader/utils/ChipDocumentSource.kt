@@ -13,14 +13,10 @@ import java.security.PublicKey
  *
  * Files are read raw, never parsed and re-encoded, because EF.SOd's hashes are
  * over the bytes exactly as the chip stores them.
- *
- * @param activeAuthenticationKey the public key from DG15, which JMRTD records
- *   in its result; null when the chip has no DG15
  */
 internal class ChipDocumentSource(
     private val service: PassportService,
     private val maxBlockSize: Int,
-    private val activeAuthenticationKey: PublicKey?,
 ) : DocumentSource {
 
     override fun readDataGroup(number: Int): DataGroupRead =
@@ -29,11 +25,11 @@ internal class ChipDocumentSource(
     /** EF.SOd exactly as the chip stores it. */
     fun readSecurityObject(): DataGroupRead = readFile(PassportService.EF_SOD)
 
-    override fun activeAuthenticate(challenge: ByteArray): ByteArray {
-        val key = checkNotNull(activeAuthenticationKey) { "no DG15, so no Active Authentication" }
-        // JMRTD sends INTERNAL AUTHENTICATE and returns the chip's answer; the
-        // algorithm names only label its result object, and checking the
-        // answer is ActiveAuthentication's job, not JMRTD's.
+    override fun activeAuthenticate(key: PublicKey, challenge: ByteArray): ByteArray {
+        // JMRTD sends INTERNAL AUTHENTICATE and returns the chip's answer. It
+        // uses the key only to size the answer it asks for, and the algorithm
+        // names only label its result object: checking the answer is
+        // ActiveAuthentication's job, not JMRTD's.
         return service.doAA(key, null, null, challenge).response
     }
 

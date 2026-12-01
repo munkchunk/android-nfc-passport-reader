@@ -56,11 +56,14 @@ internal class ActiveAuthentication(
             val publicKey = parsePublicKey(dg15)
             val challenge = ByteArray(AA_CHALLENGE_LENGTH).also(random::nextBytes)
             when (publicKey) {
-                is RSAPublicKey -> verifyRsa(publicKey, challenge, source.activeAuthenticate(challenge))
+                is RSAPublicKey -> verifyRsa(publicKey, challenge, source.activeAuthenticate(publicKey, challenge))
                 is ECPublicKey -> {
                     val algorithm = activeAuthenticationAlgorithm(dg14)
-                        ?: return CheckResult(CheckVerdict.FAILED, "No Active Authentication info in EF.DG14")
-                    verifyEcdsa(publicKey, algorithm, challenge, source.activeAuthenticate(challenge))
+                        ?: return CheckResult(
+                            CheckVerdict.FAILED,
+                            "No Active Authentication info in the signed EF.DG14",
+                        )
+                    verifyEcdsa(publicKey, algorithm, challenge, source.activeAuthenticate(publicKey, challenge))
                 }
                 else -> CheckResult(CheckVerdict.FAILED, "Unsupported Active Authentication key")
             }
