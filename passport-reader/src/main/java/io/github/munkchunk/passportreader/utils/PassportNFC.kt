@@ -3,6 +3,7 @@ package io.github.munkchunk.passportreader.utils
 import io.github.munkchunk.passportreader.verification.ActiveAuthentication
 import io.github.munkchunk.passportreader.verification.DataGroupRead
 import io.github.munkchunk.passportreader.verification.PassiveAuthentication
+import io.github.munkchunk.passportreader.verification.SignedKeyBinding
 
 import net.sf.scuba.smartcards.CardServiceException
 import net.sf.scuba.smartcards.CardFileInputStream
@@ -117,6 +118,13 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     /** PACE's result when it used Chip Authentication Mapping, checked by [verifySecurity]. */
     private var chipAuthenticationMapping: PACECAMResult? = null
 
+    /**
+     * DG14 exactly as read for Chip Authentication. [verifySecurity] holds it
+     * to the DG14 Passive Authentication hashed, so the key the chip proved is
+     * known to be the issuer's.
+     */
+    private var chipAuthenticationDg14: ByteArray? = null
+
     // What EF.CardAccess offered and what the session used, which [verifySecurity]
     // holds against DG14 once DG14 is known to be signed: EF.CardAccess is not.
     private var paceOffered: List<PACEInfo> = emptyList()
@@ -149,7 +157,8 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         if (features.supportsChipAuthentication) {
             val caResult = doChipAuthentication(service, checkNotNull(dg14))
             if (caResult != null) {
-                verificationState.setCa(CheckVerdict.SUCCEEDED, "CA succeeded", caResult)
+                // Provisional: the key is the issuer's only once [verifySecurity] has checked DG14.
+                verificationState.setCa(CheckVerdict.SUCCEEDED, CA_PROVISIONAL, caResult)
             } else {
                 verificationState.setCa(CheckVerdict.FAILED, "CA could not be completed", null)
             }
@@ -211,7 +220,9 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      * Authentication then say why they did not run.
      */
     private fun readDg14(maxBlockSize: Int): DG14File? = try {
-        readFileIfPresent(PassportService.EF_DG14, "EF.DG14", maxBlockSize) { DG14File(it) }
+        readFileIfPresent(PassportService.EF_DG14, "EF.DG14", maxBlockSize) { it.readBytes() }
+            ?.also { chipAuthenticationDg14 = it }
+            ?.let { DG14File(ByteArrayInputStream(it)) }
     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         // Deliberately broad: DG14 is optional; Passive Authentication does not need it.
         NfcLog.w(TAG, "EF.DG14 could not be read or parsed; no Chip Authentication", e)
@@ -308,6 +319,10 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         verificationState.setHt(passive.ht.verdict, passive.ht.reason, TreeMap(passive.hashes))
         if (passive.ds.verdict == CheckVerdict.SUCCEEDED && passive.cs.verdict == CheckVerdict.SUCCEEDED) {
             passive.hashes[DG14]?.verifiedContent?.let(::checkCardAccess)
+        }
+        // Before PACE-CAM, which combines its own verdict with this one.
+        SignedKeyBinding.chipAuthentication(verificationState.ca, chipAuthenticationDg14, passive)?.let {
+            verificationState.setCa(it.verdict, it.reason, verificationState.caResult)
         }
         chipAuthenticationMapping?.let { pace ->
             val sodChained = passive.cs.verdict == CheckVerdict.SUCCEEDED
@@ -800,6 +815,9 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
 
     companion object {
         private const val TAG = "PassportNFC"
+
+        /** Chip Authentication's verdict between the protocol and Passive Authentication. */
+        private const val CA_PROVISIONAL = "CA completed; awaiting Passive Authentication"
 
         /** Tag for which PACE variants the chip offered, each attempt, and the outcome. */
         private const val PACE = "PACE"
