@@ -15,7 +15,8 @@ import kotlinx.parcelize.Parcelize
  * [certificateChain] and [dataGroupHashes]. Together they show the data was
  * issued and not altered. [chipAuthentication] and [activeAuthentication] show
  * the chip itself is genuine rather than a copy. Each succeeds only for a key
- * the issuer signed, so a clone that proves a key of its own fails them.
+ * the issuer signed, so a clone that proves a key of its own does not pass
+ * them.
  */
 @Parcelize
 data class VerificationReport(

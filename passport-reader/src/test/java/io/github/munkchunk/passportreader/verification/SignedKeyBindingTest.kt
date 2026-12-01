@@ -11,6 +11,7 @@ import java.security.KeyPair
 import java.security.PublicKey
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -53,6 +54,7 @@ class SignedKeyBindingTest {
         val clone = DATA_GROUPS + (14 to cloneDg14)
         val result = bind(cloneDg14, passive(pki.trustStore(), TestDocuments.securityObject(pki), clone))
         assertEquals(result?.reason, CheckVerdict.FAILED, result?.verdict)
+        assertEquals("CA: DG14 is not as EF.SOd signs it", result?.reason)
     }
 
     @Test
@@ -62,6 +64,7 @@ class SignedKeyBindingTest {
         val pki = TestDocuments.pki()
         val result = bind(cloneDg14, passive(pki.trustStore(), TestDocuments.securityObject(pki)))
         assertEquals(result?.reason, CheckVerdict.FAILED, result?.verdict)
+        assertEquals("CA: the chip proved a key that is not in the signed DG14", result?.reason)
     }
 
     @Test
@@ -69,8 +72,10 @@ class SignedKeyBindingTest {
         val pki = TestDocuments.pki()
         val withoutDg14 = DATA_GROUPS - 14
         val sod = TestDocuments.securityObject(pki, groups = withoutDg14)
-        val result = bind(cloneDg14, passive(pki.trustStore(), sod, withoutDg14))
+        // The DG14 used is the one a genuine document signs, so only the missing hash can fail it.
+        val result = bind(signedDg14, passive(pki.trustStore(), sod, withoutDg14))
         assertEquals(result?.reason, CheckVerdict.FAILED, result?.verdict)
+        assertEquals("CA: DG14 is not as EF.SOd signs it", result?.reason)
     }
 
     @Test
@@ -79,6 +84,7 @@ class SignedKeyBindingTest {
         val sod = TestDocuments.securityObject(pki, signWith = TestDocuments.ecKeys().private)
         val result = bind(signedDg14, passive(pki.trustStore(), sod))
         assertEquals(result?.reason, CheckVerdict.FAILED, result?.verdict)
+        assertTrue(result?.reason, result!!.reason!!.startsWith("CA: EF.SOd signature does not verify"))
     }
 
     @Test
@@ -98,6 +104,30 @@ class SignedKeyBindingTest {
         assertSame(failed, bind(signedDg14, passive, failed))
         assertSame(absent, bind(null, passive, absent))
         assertNull(bind(null, passive, null))
+    }
+
+    // ------------------------------------------------------------- PACE-CAM
+
+    private val camPassed = CheckResult(CheckVerdict.SUCCEEDED, "Chip authenticated by PACE-CAM")
+    private val camFailed = CheckResult(CheckVerdict.FAILED, "PACE-CAM: chip did not prove its signed key")
+    private val camUnchecked = CheckResult(CheckVerdict.NOT_CHECKED, "PACE-CAM: EF.CardSecurity could not be read")
+
+    @Test
+    fun `PACE-CAM is combined with DG14 as held to the signed DG14, not as the protocol left it`() {
+        val pki = TestDocuments.pki()
+        val passive = passive(pki.trustStore(), TestDocuments.securityObject(pki))
+        val clone = { cam: CheckResult -> SignedKeyBinding.chipAuthentication(completed, cloneDg14, passive, cam) }
+
+        // PACE-CAM proved a key from a signed EF.CardSecurity; DG14's failure is reported beside it.
+        val proven = clone(camPassed)
+        assertEquals(CheckVerdict.SUCCEEDED, proven?.verdict)
+        assertEquals("Chip authenticated by PACE-CAM; DG14 chip authentication failed", proven?.reason)
+        // PACE-CAM unchecked leaves DG14's verdict, which is the bound one, not the provisional success.
+        assertEquals(CheckVerdict.FAILED, clone(camUnchecked)?.verdict)
+        assertEquals(CheckVerdict.FAILED, clone(camFailed)?.verdict)
+
+        val genuine = SignedKeyBinding.chipAuthentication(completed, signedDg14, passive, camPassed)
+        assertEquals("Chip authenticated by PACE-CAM and DG14", genuine?.reason)
     }
 
     // ------------------------------------------------- Active Authentication
@@ -157,12 +187,27 @@ class SignedKeyBindingTest {
     }
 
     @Test
+    fun `an EC key with a DG14 that is not as signed fails`() {
+        val pki = TestDocuments.pki()
+        val ec = TestDocuments.ecKeys()
+        // The signed DG14 names no algorithm; the chip serves one that does, which must not be used.
+        val signed = DATA_GROUPS + (15 to TestDocuments.dg15(ec))
+        val served = signed + (14 to TestDocuments.dg14WithEcdsaSha256())
+        val chip = AaChip(served, TestDocuments.ecChip(ec))
+        val result = activeAuthentication(pki.trustStore(), TestDocuments.securityObject(pki, signed), chip)
+        assertEquals(result.reason, CheckVerdict.FAILED, result.verdict)
+        assertEquals("No Active Authentication info in the signed EF.DG14", result.reason)
+        assertEquals(0, chip.challenges)
+    }
+
+    @Test
     fun `a clone whose DG15 carries its own key fails without being challenged`() {
         val pki = TestDocuments.pki()
         val clone = DATA_GROUPS + (15 to TestDocuments.dg15(cloneAa))
         val chip = AaChip(clone, TestDocuments.rsaChip(cloneAa))
         val result = activeAuthentication(pki.trustStore(), TestDocuments.securityObject(pki, withDg15), chip)
         assertEquals(result.reason, CheckVerdict.FAILED, result.verdict)
+        assertEquals("AA: DG15 is not as EF.SOd signs it", result.reason)
         assertEquals(0, chip.challenges)
     }
 

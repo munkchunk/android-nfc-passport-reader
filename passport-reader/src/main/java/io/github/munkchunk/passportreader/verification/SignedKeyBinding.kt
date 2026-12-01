@@ -26,22 +26,39 @@ internal object SignedKeyBinding {
     private const val DG15 = 15
 
     /**
-     * The Chip Authentication verdict once Passive Authentication is known.
+     * The chip authentication verdict once Passive Authentication is known:
+     * DG14's Chip Authentication held to the signed DG14, then combined with
+     * PACE-CAM's verdict when the session used it. The order matters: PACE-CAM
+     * is judged against EF.CardSecurity, not DG14, so its success must not be
+     * judged again against DG14.
      *
-     * @param provisional what the read path recorded when the protocol ran;
-     *   anything but SUCCEEDED, and null, is returned unchanged
+     * @param provisional what the read path recorded when DG14's protocol ran;
+     *   anything but SUCCEEDED, and null, is taken as it is
      * @param usedDg14 DG14 exactly as read for Chip Authentication
-     * @return SUCCEEDED when [usedDg14] is the signed DG14 and EF.SOd's
-     *   signature and chain held; FAILED when it is not, or the signature
-     *   failed; NOT_CHECKED when the signature held but the chain could not be
-     *   built, which says nothing about the chip
+     * @param chipAuthenticationMapping PACE-CAM's verdict; null when PACE-CAM
+     *   was not used
+     * @return for DG14, SUCCEEDED when [usedDg14] is the signed DG14 and
+     *   EF.SOd's signature and chain held; FAILED when it is not, or the
+     *   signature failed; NOT_CHECKED when the signature held but the chain
+     *   could not be built, which says nothing about the chip. Then
+     *   [ChipAuthenticationMapping.combine] with PACE-CAM's verdict.
      */
-    fun chipAuthentication(provisional: CheckResult?, usedDg14: ByteArray?, passive: PassiveAuthResult): CheckResult? {
+    fun chipAuthentication(
+        provisional: CheckResult?,
+        usedDg14: ByteArray?,
+        passive: PassiveAuthResult,
+        chipAuthenticationMapping: CheckResult? = null,
+    ): CheckResult? {
+        val dg14 = boundDg14(provisional, usedDg14, passive)
+        return chipAuthenticationMapping?.let { ChipAuthenticationMapping.combine(it, dg14) } ?: dg14
+    }
+
+    private fun boundDg14(provisional: CheckResult?, usedDg14: ByteArray?, passive: PassiveAuthResult): CheckResult? {
         if (provisional?.verdict != CheckVerdict.SUCCEEDED) return provisional
         val signed = passive.hashes[DG14]?.verifiedContent
         return when {
             passive.ds.verdict != CheckVerdict.SUCCEEDED ->
-                failed("CA: EF.SOd's signature did not verify, so DG14's key is not the issuer's")
+                failed("CA: ${passive.ds.reason}, so DG14's key is not the issuer's")
             signed == null -> failed("CA: DG14 is not as EF.SOd signs it")
             usedDg14 == null || !usedDg14.contentEquals(signed) ->
                 failed("CA: the chip proved a key that is not in the signed DG14")
@@ -69,7 +86,7 @@ internal object SignedKeyBinding {
         val signed = passive.hashes[DG15]?.verifiedContent
         return when {
             passive.ds.verdict != CheckVerdict.SUCCEEDED ->
-                failed("AA: EF.SOd's signature did not verify, so DG15's key is not the issuer's", AA_TAG)
+                failed("AA: ${passive.ds.reason}, so DG15's key is not the issuer's", AA_TAG)
             signed == null -> failed("AA: DG15 is not as EF.SOd signs it", AA_TAG)
             passive.cs.verdict != CheckVerdict.SUCCEEDED ->
                 notChecked("AA: DG15's issuer is not verified, so its key was not tried", AA_TAG)
