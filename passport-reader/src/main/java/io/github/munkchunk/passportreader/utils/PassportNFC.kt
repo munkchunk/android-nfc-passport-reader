@@ -320,13 +320,12 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         if (passive.ds.verdict == CheckVerdict.SUCCEEDED && passive.cs.verdict == CheckVerdict.SUCCEEDED) {
             passive.hashes[DG14]?.verifiedContent?.let(::checkCardAccess)
         }
-        // Before PACE-CAM, which combines its own verdict with this one.
-        SignedKeyBinding.chipAuthentication(verificationState.ca, chipAuthenticationDg14, passive)?.let {
-            verificationState.setCa(it.verdict, it.reason, verificationState.caResult)
-        }
-        chipAuthenticationMapping?.let { pace ->
+        val cam = chipAuthenticationMapping?.let { pace ->
             val sodChained = passive.cs.verdict == CheckVerdict.SUCCEEDED
-            recordChipAuthenticationMapping(pace, checkNotNull(cardSecurity) { "read with PACE-CAM" }, sodChained)
+            checkChipAuthenticationMapping(pace, checkNotNull(cardSecurity) { "read with PACE-CAM" }, sodChained)
+        }
+        SignedKeyBinding.chipAuthentication(verificationState.ca, chipAuthenticationDg14, passive, cam)?.let {
+            verificationState.setCa(it.verdict, it.reason, verificationState.caResult)
         }
 
         // Without DG15 the read flow has already said why: not present, or not readable.
@@ -628,18 +627,20 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
 
     /**
      * Checks PACE-CAM's proof that the chip is genuine (ICAO 9303-11
-     * §4.4.3.5.2) and records it as the chip authentication verdict.
+     * §4.4.3.5.2).
      *
      * Chip Authentication through DG14 may have run as well: terminal
      * authentication needs its result, and §7.1 allows it after PACE-CAM.
-     * [ChipAuthenticationMapping.combine] decides which verdict stands.
+     * [SignedKeyBinding.chipAuthentication] decides which verdict stands.
      */
-    private fun recordChipAuthenticationMapping(pace: PACECAMResult, cardSecurity: DataGroupRead, sodChained: Boolean) {
+    private fun checkChipAuthenticationMapping(
+        pace: PACECAMResult,
+        cardSecurity: DataGroupRead,
+        sodChained: Boolean,
+    ): CheckResult {
         val mappingKey = (pace.mappingResult as? PACEGMMappingResult)?.piccMappingPublicKey
-        val cam = ChipAuthenticationMapping(trustStore)
+        return ChipAuthenticationMapping(trustStore)
             .verify(pace.chipAuthenticationData, mappingKey, cardSecurity, sodChained)
-        val combined = ChipAuthenticationMapping.combine(cam, dg14 = verificationState.ca)
-        verificationState.setCa(combined.verdict, combined.reason, verificationState.caResult)
     }
 
     /**

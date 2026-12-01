@@ -185,6 +185,11 @@ EF.CardSecurity, with the signature and chain both holding.
 | Signature good, but no chain to a trusted CSCA | `NOT_CHECKED` |
 | Signature and chain hold, and the key is in the signed file | the protocol's own outcome |
 
+When PACE-CAM was checked, its verdict decides: it is held to
+EF.CardSecurity, so a PACE-CAM success stands even when DG14's check fails,
+and its reason says so. When PACE-CAM could not be checked, DG14's verdict
+stands.
+
 Chip Authentication has to run during the read, before Passive
 Authentication, so it keeps the DG14 bytes it used and
 `verification/SignedKeyBinding` compares them byte for byte with the hashed
