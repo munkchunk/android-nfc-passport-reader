@@ -14,6 +14,13 @@ import java.io.IOException
  * into bitmaps, by the MIME type the record gives: JPEG 2000, WSQ, and
  * whatever Android decodes natively (JPEG, PNG). A type nothing here decodes,
  * such as PGM, fails as an IOException.
+ *
+ * A picture's dimensions come from the chip, so they are read from its header
+ * and held to [MAX_PIXELS] before a decoder allocates the bitmap. Anything
+ * over the limit fails as an IOException, like any image that will not
+ * decode. An image's bytes are already in memory by the time they reach
+ * here: JMRTD reads each record's image while parsing its data group, inside
+ * [ChipFiles.read].
  */
 internal object ImageDecoder {
 
@@ -21,8 +28,8 @@ internal object ImageDecoder {
      * Reads exactly [ImageInfo.getImageLength] bytes of [image] and decodes
      * them as [mimeType].
      *
-     * @throws IOException when there is no MIME type, the image is short, or
-     *   it does not decode.
+     * @throws IOException when there is no MIME type, the image is short or
+     *   too large, or it does not decode.
      */
     fun decode(image: ImageInfo, mimeType: String?): Bitmap {
         if (mimeType == null) throw IOException("Image has no MIME type")
@@ -36,10 +43,34 @@ internal object ImageDecoder {
         // OpenJPEG via jp2-android. Measured against JMRTD's JJ2000 decoder:
         // same dimensions, materially more accurate, and an order of
         // magnitude faster. See Jpeg2000DecoderTest.
-        JPEG_2000, JPEG_2000_ALTERNATIVE ->
-            JP2Decoder(bytes).decode() ?: throw IOException("JPEG 2000 image did not decode")
+        JPEG_2000, JPEG_2000_ALTERNATIVE -> jpeg2000(bytes)
         WSQ -> wsq(bytes)
-        else -> BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        else -> platform(bytes, mimeType)
+    }
+
+    /**
+     * Refuses a picture of more than [MAX_PIXELS], or with no size, before
+     * anything allocates its bitmap.
+     */
+    fun requireDecodableSize(width: Int, height: Int) {
+        if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) {
+            throw IOException("Image is ${width}x$height, over the decoding limit")
+        }
+    }
+
+    private fun jpeg2000(bytes: ByteArray): Bitmap {
+        val decoder = JP2Decoder(bytes)
+        val header = decoder.readHeader() ?: throw IOException("JPEG 2000 header did not decode")
+        requireDecodableSize(header.width, header.height)
+        return decoder.decode() ?: throw IOException("JPEG 2000 image did not decode")
+    }
+
+    private fun platform(bytes: ByteArray, mimeType: String): Bitmap {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) throw IOException("$mimeType image did not decode")
+        requireDecodableSize(bounds.outWidth, bounds.outHeight)
+        return BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
             ?: throw IOException("$mimeType image did not decode")
     }
 
@@ -63,15 +94,35 @@ internal object ImageDecoder {
     private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
         size >= prefix.size && prefix.indices.all { this[it] == prefix[it] }
 
-    /** WSQ decodes to 8-bit grey, one byte a pixel; Android wants colour. */
+    /**
+     * WSQ decodes to 8-bit grey, one byte a pixel; Android wants colour, four.
+     * JNBIS reads the dimensions privately and allocates its working arrays
+     * before anything here can check them, so a large WSQ header costs memory
+     * before it is refused, and only a size no heap can hold is caught, as
+     * OutOfMemoryError. The colour bitmap is held to the limit before it is
+     * made. WSQ appears only in DG3, which is read only after Terminal
+     * Authentication.
+     */
     private fun wsq(bytes: ByteArray): Bitmap {
-        val grey = WsqDecoder().decode(bytes)
+        val grey = try {
+            WsqDecoder().decode(bytes)
+        } catch (e: OutOfMemoryError) {
+            throw IOException("WSQ image is too large to decode", e)
+        }
+        requireDecodableSize(grey.width, grey.height)
         val colours = IntArray(grey.pixels.size) { i ->
             val level = grey.pixels[i].toUByte().toInt()
             Color.rgb(level, level, level)
         }
         return Bitmap.createBitmap(colours, grey.width, grey.height, Bitmap.Config.ARGB_8888)
     }
+
+    /**
+     * The most pixels an image may have: 8 Mi, 32 MiB as an ARGB bitmap. The
+     * largest image a passport plausibly holds is a document scan in DG12; a
+     * 600 dpi scan of a 125 x 88 mm TD3 data page is about 6.1 million.
+     */
+    const val MAX_PIXELS = 8 * 1024 * 1024
 
     private const val JPEG_2000 = "image/jp2"
     private const val JPEG_2000_ALTERNATIVE = "image/jpeg2000"

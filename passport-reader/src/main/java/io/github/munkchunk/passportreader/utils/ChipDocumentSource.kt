@@ -35,7 +35,8 @@ internal class ChipDocumentSource(
 
     private fun readFile(fid: Short): DataGroupRead =
         try {
-            DataGroupRead.Bytes(service.getInputStream(fid, maxBlockSize).use { it.readBytes() })
+            val name = "file %04X".format(java.lang.Short.toUnsignedInt(fid))
+            DataGroupRead.Bytes(ChipFiles.bytes(service, fid, maxBlockSize, name))
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // Deliberately broad: SCUBA and JMRTD wrap a chip's refusal and a
             // lost link in several layers of exception, so the status word is

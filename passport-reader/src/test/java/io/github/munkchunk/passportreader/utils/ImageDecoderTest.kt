@@ -43,6 +43,23 @@ class ImageDecoderTest {
         }
     }
 
+    @Test
+    fun `images up to the pixel limit are allowed`() {
+        ImageDecoder.requireDecodableSize(1, 1)
+        ImageDecoder.requireDecodableSize(2953, 2079) // a 600 dpi scan of a TD3 data page
+        ImageDecoder.requireDecodableSize(ImageDecoder.MAX_PIXELS, 1)
+    }
+
+    @Test
+    fun `images over the pixel limit, or with no size, are refused`() {
+        assertThrows(IOException::class.java) { ImageDecoder.requireDecodableSize(ImageDecoder.MAX_PIXELS + 1, 1) }
+        assertThrows(IOException::class.java) { ImageDecoder.requireDecodableSize(20_000, 20_000) }
+        // Width x height overflows an Int; the check must not wrap round to small.
+        assertThrows(IOException::class.java) { ImageDecoder.requireDecodableSize(65_536, 65_536) }
+        assertThrows(IOException::class.java) { ImageDecoder.requireDecodableSize(0, 100) }
+        assertThrows(IOException::class.java) { ImageDecoder.requireDecodableSize(100, -1) }
+    }
+
     /**
      * DG12's images carry no MIME type, so JPEG 2000 is told by its signature.
      * Missing it sends the scan to BitmapFactory, which returns null for JPEG

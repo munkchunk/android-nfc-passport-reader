@@ -4,6 +4,8 @@
 -keep class net.sf.scuba.** { *; }
 
 # --- Preserve JMRTD classes ---
+# Also keeps the private fields ChipFiles reaches by reflection:
+# PassportService.rootFileSystem and appletFileSystem, and DefaultFileSystem.service.
 -keep class org.jmrtd.** { *; }
 
 # --- Preserve BouncyCastle (required for crypto, ASN.1, SecureRandom, etc.) ---

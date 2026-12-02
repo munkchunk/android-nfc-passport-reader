@@ -172,8 +172,9 @@ internal class ChipReader {
             true
         )
         probe.open()
-        probe.getInputStream(PassportService.EF_CARD_ACCESS, PassportNFC.MAX_BLOCK_SIZE)
-            .use { CardAccessFile(it) }
+        ChipFiles.read(probe, PassportService.EF_CARD_ACCESS, PassportNFC.MAX_BLOCK_SIZE, "EF.CardAccess") {
+            CardAccessFile(it)
+        }
         NfcLog.i(PACE_PROBE, "supported: EF.CardAccess read")
         true
     } catch (e: CardServiceException) {

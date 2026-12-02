@@ -21,7 +21,8 @@ Unit tests cover what can be tested away from a chip:
   details in both encodings; parcelling at API 29 and 33;
   data-group mapping and DG16 parsing; error classification from observed
   exception chains; when PACE retries; chip-authentication key choice;
-  terminal credentials; CSCA loading.
+  terminal credentials; CSCA loading; file and picture size limits, with
+  files served by a simulated chip through JMRTD's own reader.
 - **Sample app:** MRZ parsing, dates, check digits, how DG11–DG16 are
   displayed, the camera-permission states, and palette contrast
   (`ContrastTest`; see
@@ -34,7 +35,8 @@ Three instrumented tests in `passport-reader/src/androidTest` need a device
 or emulator (`./gradlew :passport-reader:connectedDebugAndroidTest`):
 
 - `Jpeg2000DecoderTest` decodes JPEG 2000 portraits through OpenJPEG and
-  bounds the error, since few passports exercise that path.
+  bounds the error, since few passports exercise that path, and refuses one
+  whose header claims too many pixels.
 - `VerificationStateTest` pins the starting state of every check, which the
   read path relies on to tell a first result from a later one.
 - `CertificateCountryTest` reads the country off a real CSCA certificate.

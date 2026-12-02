@@ -6,7 +6,6 @@ import io.github.munkchunk.passportreader.verification.PassiveAuthentication
 import io.github.munkchunk.passportreader.verification.SignedKeyBinding
 
 import net.sf.scuba.smartcards.CardServiceException
-import net.sf.scuba.smartcards.CardFileInputStream
 import net.sf.scuba.smartcards.ISO7816
 import io.github.munkchunk.passportreader.model.error.AccessControlException
 import io.github.munkchunk.passportreader.model.error.AccessProtocol
@@ -419,8 +418,9 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     private fun paceInfosFromCardAccess(ps: PassportService, maxBlockSize: Int): List<PACEInfo> {
         NfcLog.i(TAG, "EF.CardAccess: reading for PACE parameters")
         return try {
-            val securityInfos =
-                CardAccessFile(ps.getInputStream(PassportService.EF_CARD_ACCESS, maxBlockSize)).securityInfos
+            val securityInfos = ChipFiles.read(ps, PassportService.EF_CARD_ACCESS, maxBlockSize, "EF.CardAccess") {
+                CardAccessFile(it)
+            }.securityInfos
             securityInfos.filterIsInstance<PACEInfo>().also { paceInfos ->
                 NfcLog.d(PACE, "EF.CardAccess: ${paceInfos.size} variant(s) among ${securityInfos.size} SecurityInfos")
                 paceInfos.forEachIndexed { index, info ->
@@ -767,12 +767,11 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     ): T {
         NfcLog.d(TAG, "$name: reading (file %04X)".format(fid.toInt() and 0xFFFF))
         val startedAt = System.currentTimeMillis()
-        var input: CardFileInputStream? = null
         try {
-            input = ps.getInputStream(fid, maxBlockSize)
-            val parsed = parse(input)
+            val bytes = ChipFiles.bytes(ps, fid, maxBlockSize, name)
             val elapsed = System.currentTimeMillis() - startedAt
-            val size = input.length
+            val parsed = ChipFiles.parse(bytes, name, parse)
+            val size = bytes.size
             val rate = if (size > 0 && elapsed > 0) ", ${size * MS_PER_SECOND / elapsed} B/s" else ""
             NfcLog.i("NFC_PERF", "$name: $size bytes in ${elapsed}ms at block size $maxBlockSize$rate")
             return parsed
@@ -787,9 +786,6 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             // Deliberately broad: logged with the file's name, then rethrown unchanged.
             NfcLog.w(TAG, "$name: ${e.javaClass.simpleName} while reading", e)
             throw e
-        } finally {
-            // A stream that will not close has nothing more to give; the read already stands or fell.
-            runCatching { input?.close() }
         }
     }
 
