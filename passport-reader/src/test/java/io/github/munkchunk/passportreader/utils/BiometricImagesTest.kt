@@ -3,7 +3,6 @@ package io.github.munkchunk.passportreader.utils
 import android.graphics.Bitmap
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.IOException
 import java.math.BigInteger
 import net.sf.scuba.data.Gender
 import io.github.munkchunk.passportreader.model.BiometricEncoding
@@ -19,9 +18,10 @@ import org.jmrtd.lds.iso39794.FingerImageDataBlock
 import org.jmrtd.lds.iso39794.FingerImagePositionCode
 import org.jmrtd.lds.iso39794.FingerImageRepresentationBlock
 import org.jmrtd.lds.iso39794.VersionBlock
+import io.github.munkchunk.passportreader.model.ChipImage
+import io.github.munkchunk.passportreader.model.UndecodedImage
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -91,16 +91,19 @@ class BiometricImagesTest {
         return reparse(DG2File.createISO39794DG2File(listOf(block)))
     }
 
+    /** A gate that decodes every image, as with `decodeUnverifiedImages`; these tests are about extraction. */
+    private fun anyImage() = ImageGate(emptySet(), decodeUnverified = true)
+
     @Test
     fun iso19794_faceIsExtracted() {
-        val face = PassportNfcUtils.faceImage(iso19794Dg2(jpeg(6, 8), 6, 8))
+        val face = PassportNfcUtils.faceImage(iso19794Dg2(jpeg(6, 8), 6, 8), anyImage())!!
 
         assertEquals(6 to 8, face.width to face.height)
     }
 
     @Test
     fun iso39794_faceIsExtracted() {
-        val face = PassportNfcUtils.faceImage(iso39794Dg2(jpeg(6, 8)))
+        val face = PassportNfcUtils.faceImage(iso39794Dg2(jpeg(6, 8)), anyImage())!!
 
         assertEquals(6 to 8, face.width to face.height)
     }
@@ -118,14 +121,25 @@ class BiometricImagesTest {
         assertEquals("image/jpeg", image.mimeType)
     }
 
-    /** No face record at all: no encoding, and an IOException rather than a crash. */
+    /** No face record at all: no encoding, no face, and nothing reported as undecoded, since there was none. */
     @Test
     fun emptyDg2HasNoFaceAndNoEncoding() {
         val dg2 = reparse(DG2File.createISO19794DG2File(emptyList()))
+        val gate = anyImage()
 
         assertNull(PassportNfcUtils.faceEncoding(dg2))
         assertTrue(PassportNfcUtils.faceImages(dg2).isEmpty())
-        assertThrows(IOException::class.java) { PassportNfcUtils.faceImage(dg2) }
+        assertNull(PassportNfcUtils.faceImage(dg2, gate))
+        assertEquals(emptyList<UndecodedImage>(), gate.undecodedImages)
+    }
+
+    /** A face whose DG2 was not shown to be the issuer's never reaches the decoder. */
+    @Test
+    fun unverifiedFaceIsWithheldAndReported() {
+        val gate = ImageGate(emptySet(), decodeUnverified = false)
+
+        assertNull(PassportNfcUtils.faceImage(iso19794Dg2(jpeg(6, 8), 6, 8), gate))
+        assertEquals(listOf(UndecodedImage(ChipImage.FACE, UndecodedImage.Reason.UNVERIFIED)), gate.undecodedImages)
     }
 
     private fun finger(format: FingerImageRepresentationBlock.ImageDataFormatCode, image: ByteArray) =
@@ -155,7 +169,7 @@ class BiometricImagesTest {
     fun iso39794_fingerprintIsExtracted() {
         val dg3 = iso39794Dg3(finger(FingerImageRepresentationBlock.ImageDataFormatCode.PNG, encode(5, 7, Bitmap.CompressFormat.PNG)))
 
-        val prints = PassportNfcUtils.fingerprintImages(dg3)
+        val prints = PassportNfcUtils.fingerprintImages(dg3, anyImage())
 
         assertEquals(listOf(5 to 7), prints.map { it.width to it.height })
         assertEquals(BiometricEncoding.ISO_39794, PassportNfcUtils.fingerEncoding(dg3))
@@ -176,9 +190,14 @@ class BiometricImagesTest {
             finger(FingerImageRepresentationBlock.ImageDataFormatCode.WSQ, byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)),
         )
 
-        val prints = PassportNfcUtils.fingerprintImages(dg3)
+        val gate = anyImage()
+        val prints = PassportNfcUtils.fingerprintImages(dg3, gate)
 
         assertEquals(listOf(5 to 7), prints.map { it.width to it.height })
+        assertEquals(
+            listOf(UndecodedImage(ChipImage.FINGERPRINT, UndecodedImage.Reason.DOES_NOT_DECODE)),
+            gate.undecodedImages,
+        )
     }
 
     @Test

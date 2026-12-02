@@ -132,8 +132,10 @@ practice it is not read; DG4 is never read.
 
 **7. Verify** (`ReadStage.Verifying`). See [Verification](#verification).
 
-**8. Build the result.** `ChipReader` decodes the images and maps everything
-through `mapping/` into a `Passport`. The manager disables ReaderMode on
+**8. Build the result.** `ChipReader` decodes the images that verification
+showed to be the issuer's (`utils/ImageGate`), and maps everything through
+`mapping/` into a `Passport`. Images not decoded are listed in
+`undecodedImages`, with the reason. The manager disables ReaderMode on
 success. On failure it leaves ReaderMode on, so the user can retry without a
 button press.
 

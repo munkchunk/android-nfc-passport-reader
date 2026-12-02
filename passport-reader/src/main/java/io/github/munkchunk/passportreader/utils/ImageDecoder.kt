@@ -17,9 +17,9 @@ import java.io.IOException
  *
  * A picture's dimensions come from the chip, so they are read from its header
  * and held to [MAX_PIXELS] before a decoder allocates the bitmap. Anything
- * over the limit fails as an IOException, like any image that will not
- * decode. An image's bytes are already in memory by the time they reach
- * here: JMRTD reads each record's image while parsing its data group, inside
+ * over the limit fails as an [ImageTooLargeException], an IOException. An
+ * image's bytes are already in memory by the time they reach here: JMRTD
+ * reads each record's image while parsing its data group, inside
  * [ChipFiles.read].
  */
 internal object ImageDecoder {
@@ -54,7 +54,7 @@ internal object ImageDecoder {
      */
     fun requireDecodableSize(width: Int, height: Int) {
         if (width <= 0 || height <= 0 || width.toLong() * height > MAX_PIXELS) {
-            throw IOException("Image is ${width}x$height, over the decoding limit")
+            throw ImageTooLargeException("Image is ${width}x$height, over the decoding limit")
         }
     }
 
@@ -107,7 +107,7 @@ internal object ImageDecoder {
         val grey = try {
             WsqDecoder().decode(bytes)
         } catch (e: OutOfMemoryError) {
-            throw IOException("WSQ image is too large to decode", e)
+            throw ImageTooLargeException("WSQ image is too large to decode", e)
         }
         requireDecodableSize(grey.width, grey.height)
         val colours = IntArray(grey.pixels.size) { i ->
@@ -141,3 +141,6 @@ internal object ImageDecoder {
     @Suppress("MagicNumber") // the marker bytes are the spec
     private val J2K_SIGNATURE = byteArrayOf(0xFF.toByte(), 0x4F, 0xFF.toByte(), 0x51)
 }
+
+/** An image whose header states more pixels than [ImageDecoder.MAX_PIXELS]. */
+internal class ImageTooLargeException(message: String, cause: Throwable? = null) : IOException(message, cause)

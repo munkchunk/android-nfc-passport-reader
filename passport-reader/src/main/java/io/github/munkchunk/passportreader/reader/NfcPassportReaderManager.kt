@@ -46,13 +46,29 @@ private const val MAX_RESETTLES = 2
  * @param context application context
  * @param timingConfig RF timing tuning; defaults are tuned for PACE passports
  * @param errorReporter optional hook for crash/analytics reporting
+ * @param decodeUnverifiedImages also decode images not shown to be the
+ *   issuer's; see [NfcPassportReader]
  */
 class NfcPassportReaderManager(
     private val context: Context,
     private val timingConfig: NfcReadTimingConfig = NfcReadTimingConfig(),
-    errorReporter: NfcErrorReporter? = null
+    errorReporter: NfcErrorReporter? = null,
+    decodeUnverifiedImages: Boolean = false,
 ) {
-    private val passportReader: NfcPassportReader = NfcPassportReader(context, errorReporter = errorReporter, timingConfig = timingConfig)
+
+    /** 0.1.4's constructor, kept so code compiled against it still links. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        context: Context,
+        timingConfig: NfcReadTimingConfig = NfcReadTimingConfig(),
+        errorReporter: NfcErrorReporter? = null,
+    ) : this(context, timingConfig, errorReporter, decodeUnverifiedImages = false)
+    private val passportReader: NfcPassportReader = NfcPassportReader(
+        context,
+        errorReporter = errorReporter,
+        timingConfig = timingConfig,
+        decodeUnverifiedImages = decodeUnverifiedImages,
+    )
     private val timing = NfcAdaptiveTiming(timingConfig)
     private val readMutex = Mutex()
 

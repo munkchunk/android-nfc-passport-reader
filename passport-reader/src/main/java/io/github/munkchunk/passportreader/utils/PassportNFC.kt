@@ -27,7 +27,6 @@ import java.io.InputStream
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.ArrayList
-import java.util.TreeMap
 
 import org.jmrtd.BACKey
 import org.jmrtd.PACEKeySpec
@@ -124,6 +123,22 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      */
     private var chipAuthenticationDg14: ByteArray? = null
 
+    /**
+     * Each image group's bytes exactly as read and parsed: DG2, DG3, DG5, DG7
+     * and DG12. [verifySecurity] holds them to the bytes Passive
+     * Authentication hashed, so an image is decoded only from the issuer's
+     * bytes, whatever the chip answers to a second read.
+     */
+    private val imageGroupBytes = mutableMapOf<Int, ByteArray>()
+
+    /**
+     * The image groups whose bytes, as read, are the ones Passive
+     * Authentication hashed and matched under a signed and chained EF.SOd;
+     * set by [verifySecurity]. Only their images are decoded by default.
+     */
+    var verifiedImageGroups: Set<Int> = emptySet()
+        private set
+
     // What EF.CardAccess offered and what the session used, which [verifySecurity]
     // holds against DG14 once DG14 is known to be signed: EF.CardAccess is not.
     private var paceOffered: List<PACEInfo> = emptyList()
@@ -174,7 +189,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         dg15File = readDg15(DG15 in listed, maxBlockSize)
 
         onStage(ReadStage.ReadingPhoto)
-        dg2File = readFile(PassportService.EF_DG2, "EF.DG2", maxBlockSize) { DG2File(it) }
+        dg2File = readFile(PassportService.EF_DG2, "EF.DG2", maxBlockSize, parse = keepingBytes(2) { DG2File(it) })
 
         // DG5 (portrait), DG7 (signature), DG11, DG12, DG13 and DG16 need no access beyond
         // BAC or PACE, and are read only when EF.SOd lists them, so a group the
@@ -188,22 +203,22 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         // never; PassiveAuthentication skips their hashes on the same condition.
         dg3File = if (verificationState.eac?.verdict == CheckVerdict.SUCCEEDED) {
             readOptionalDataGroup(3, listed) {
-                readFile(PassportService.EF_DG3, "EF.DG3", maxBlockSize) { DG3File(it) }
+                readFile(PassportService.EF_DG3, "EF.DG3", maxBlockSize, parse = keepingBytes(3) { DG3File(it) })
             }
         } else {
             null
         }
         dg5File = readOptionalDataGroup(5, listed) {
-            readFile(PassportService.EF_DG5, "EF.DG5", maxBlockSize) { DG5File(it) }
+            readFile(PassportService.EF_DG5, "EF.DG5", maxBlockSize, parse = keepingBytes(5) { DG5File(it) })
         }
         dg7File = readOptionalDataGroup(7, listed) {
-            readFile(PassportService.EF_DG7, "EF.DG7", maxBlockSize) { DG7File(it) }
+            readFile(PassportService.EF_DG7, "EF.DG7", maxBlockSize, parse = keepingBytes(7) { DG7File(it) })
         }
         dg11File = readOptionalDataGroup(11, listed) {
             readFile(PassportService.EF_DG11, "EF.DG11", maxBlockSize) { DG11File(it) }
         }
         dg12File = readOptionalDataGroup(12, listed) {
-            readFile(PassportService.EF_DG12, "EF.DG12", maxBlockSize) { DG12File(it) }
+            readFile(PassportService.EF_DG12, "EF.DG12", maxBlockSize, parse = keepingBytes(12) { DG12File(it) })
         }
         dg13Bytes = readOptionalDataGroup(DG13, listed) {
             readRawFile(PassportService.EF_DG13, "EF.DG13", maxBlockSize)
@@ -313,9 +328,8 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         val terminalAuthenticated = verificationState.eac?.verdict == CheckVerdict.SUCCEEDED
         val passive = PassiveAuthentication(trustStore)
             .verify(securityObjectBytes, source, terminalAuthenticated)
-        verificationState.ds = passive.ds
-        verificationState.setCs(passive.cs.verdict, passive.cs.reason, passive.chain)
-        verificationState.setHt(passive.ht.verdict, passive.ht.reason, TreeMap(passive.hashes))
+        verificationState.recordPassive(passive)
+        verifiedImageGroups = ImageGate.verifiedGroups(passive, imageGroupBytes)
         if (passive.ds.verdict == CheckVerdict.SUCCEEDED && passive.cs.verdict == CheckVerdict.SUCCEEDED) {
             passive.hashes[DG14]?.verifiedContent?.let(::checkCardAccess)
         }
@@ -734,6 +748,16 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             NfcLog.w(NfcLog.DATA_GROUPS, "DG$dgNumber: failed (${e.javaClass.simpleName})", e)
             null
         }
+    }
+
+    /**
+     * [parse], keeping the bytes it parsed under data group [group] once it
+     * succeeds: an image group's bytes, for [verifySecurity] to hold to the
+     * bytes Passive Authentication hashed.
+     */
+    private fun <T> keepingBytes(group: Int, parse: (InputStream) -> T): (InputStream) -> T = { input ->
+        val bytes = input.readBytes()
+        parse(ByteArrayInputStream(bytes)).also { imageGroupBytes[group] = bytes }
     }
 
     /** A file's bytes exactly as the chip stores them, for a group JMRTD does not parse. */

@@ -34,8 +34,11 @@ import java.io.IOException
  * Blocking, and slow - seconds, not milliseconds. Call it off the main thread;
  * NfcPassportReader runs it interruptibly on Dispatchers.IO so that a
  * cancelled read stops.
+ *
+ * @param decodeUnverifiedImages also decode images not shown to be the
+ *   issuer's; see [ImageGate].
  */
-internal class ChipReader {
+internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
 
     /**
      * @throws Exception whatever stopped the read; NfcPassportReader maps it
@@ -217,14 +220,15 @@ internal class ChipReader {
     }
 
     /**
-     * What the read found, as the library's own types. An image that will not
-     * decode is left out and logged under [PassportNfcUtils.BIOMETRIC_FORMAT]:
-     * the read has still succeeded, and every hash may have verified, so the
-     * log is the only sign it was lost.
+     * What the read found, as the library's own types. Images are decoded
+     * only after verification, and only those [ImageGate] passes: an image
+     * not shown to be the issuer's never reaches a decoder unless
+     * [decodeUnverifiedImages] asks for it.
      */
     private fun passportFrom(chip: PassportNFC): Passport {
         val mrz = chip.dg1File.mrzInfo
         val report = chip.verificationState.toReport()
+        val gate = ImageGate(chip.verifiedImageGroups, decodeUnverifiedImages)
         return Passport().apply {
             features = chip.features
             // The chip's own bytes. JMRTD's re-encoding matched them on both
@@ -233,34 +237,33 @@ internal class ChipReader {
             personDetails = mrz.toPersonDetails()
             this.mrz = mrz.toMrzData()
             faceEncoding = PassportNfcUtils.faceEncoding(chip.dg2File)
-            face = face(chip.dg2File)
+            face = face(chip.dg2File, gate)
             faceDetails = faceDetails(chip.dg2File)
-            portrait = chip.dg5File?.let { image("portrait") { PassportNfcUtils.portraitImage(it) } }
-            signature = chip.dg7File?.let { image("signature") { PassportNfcUtils.signatureImage(it) } }
-            chip.dg3File?.let { dg3 -> fingerprints(dg3)?.let { fingerprints = it } }
+            portrait = chip.dg5File?.let { PassportNfcUtils.portraitImage(it, gate) }
+            signature = chip.dg7File?.let { PassportNfcUtils.signatureImage(it, gate) }
+            chip.dg3File?.let { fingerprints = fingerprints(it, gate) }
             additionalPersonDetails = chip.dg11File?.toAdditionalPersonDetails()
-            additionalDocumentDetails = chip.dg12File?.toAdditionalDocumentDetails()
+            additionalDocumentDetails = chip.dg12File?.toAdditionalDocumentDetails(gate)
             optionalDetails = chip.dg13Bytes
             personsToNotify = chip.personsToNotify
             documentSigner = chip.sodFile.docSigningCertificate?.toDetails(CertificateRole.DOCUMENT_SIGNER)
             chainCertificates = report.chainCertificates.orEmpty()
             verificationReport = report
+            undecodedImages = gate.undecodedImages
         }
     }
 
-    private fun face(dg2: DG2File): Bitmap? {
+    /** DG2's face; null, and logged, when it holds none or [gate] did not decode it. */
+    private fun face(dg2: DG2File, gate: ImageGate): Bitmap? {
         val encoding = PassportNfcUtils.faceEncoding(dg2)
-        return try {
-            PassportNfcUtils.faceImage(dg2).also { face ->
-                val mimeType = PassportNfcUtils.faceImages(dg2).firstOrNull()?.mimeType
-                val size = "${face.width}x${face.height}"
-                NfcLog.i(PassportNfcUtils.BIOMETRIC_FORMAT, "face: $encoding $mimeType $size")
-            }
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // Deliberately broad: a lost face must not fail the read, but must be seen.
+        if (PassportNfcUtils.faceImages(dg2).isEmpty()) {
             val records = dg2.subRecords.map { it.javaClass.name }
-            NfcLog.w(PassportNfcUtils.BIOMETRIC_FORMAT, "no-face-image: encoding=$encoding records=$records", e)
-            null
+            NfcLog.w(PassportNfcUtils.BIOMETRIC_FORMAT, "no-face-image: encoding=$encoding records=$records")
+            return null
+        }
+        return PassportNfcUtils.faceImage(dg2, gate)?.also { face ->
+            val mimeType = PassportNfcUtils.faceImages(dg2).firstOrNull()?.mimeType
+            NfcLog.i(PassportNfcUtils.BIOMETRIC_FORMAT, "face: $encoding $mimeType ${face.width}x${face.height}")
         }
     }
 
@@ -283,29 +286,13 @@ internal class ChipReader {
         emptyList()
     }
 
-    private fun fingerprints(dg3: DG3File): List<Bitmap>? {
+    /** DG3's fingerprints that [gate] decoded; the rest it records. */
+    private fun fingerprints(dg3: DG3File, gate: ImageGate): List<Bitmap> {
         val encoding = PassportNfcUtils.fingerEncoding(dg3)
-        return try {
-            PassportNfcUtils.fingerprintImages(dg3).also { prints ->
-                NfcLog.i(PassportNfcUtils.BIOMETRIC_FORMAT, "fingerprints: $encoding count=${prints.size}")
-            }
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // Deliberately broad: lost fingerprints must not fail the read, but must be seen.
-            val records = dg3.subRecords.map { it.javaClass.name }
-            NfcLog.w(
-                PassportNfcUtils.BIOMETRIC_FORMAT, "no-fingerprint-image: encoding=$encoding records=$records", e
-            )
-            null
+        return PassportNfcUtils.fingerprintImages(dg3, gate).also { prints ->
+            val held = PassportNfcUtils.fingerImages(dg3).size
+            NfcLog.i(PassportNfcUtils.BIOMETRIC_FORMAT, "fingerprints: $encoding decoded=${prints.size} of $held")
         }
-    }
-
-    /** A portrait or signature image, or null - logged as no-<what>-image - when it will not decode. */
-    private fun image(what: String, decode: () -> Bitmap): Bitmap? = try {
-        decode()
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-        // Deliberately broad: a lost image must not fail the read, but must be seen.
-        NfcLog.w(PassportNfcUtils.BIOMETRIC_FORMAT, "no-$what-image: ${e.javaClass.simpleName}", e)
-        null
     }
 
     private companion object {

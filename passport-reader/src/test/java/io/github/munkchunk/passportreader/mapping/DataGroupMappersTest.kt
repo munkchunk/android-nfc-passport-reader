@@ -6,6 +6,9 @@ import java.io.ByteArrayOutputStream
 import org.jmrtd.lds.LDSFile
 import org.jmrtd.lds.icao.DG11File
 import org.jmrtd.lds.icao.DG12File
+import io.github.munkchunk.passportreader.model.ChipImage
+import io.github.munkchunk.passportreader.model.UndecodedImage
+import io.github.munkchunk.passportreader.utils.ImageGate
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -90,7 +93,7 @@ class DataGroupMappersTest {
             )
         )
 
-        val mapped = dg12.toAdditionalDocumentDetails()
+        val mapped = dg12.toAdditionalDocumentDetails(ImageGate(emptySet(), decodeUnverified = true))
 
         assertEquals("UTOPIA PASSPORT OFFICE", mapped.issuingAuthority)
         assertEquals("20120415", mapped.dateOfIssue)
@@ -108,6 +111,28 @@ class DataGroupMappersTest {
         assertTrue(mapped.tagPresenceList!!.isNotEmpty())
     }
 
+    /** Unverified scans are withheld, each reported; the text of DG12 is still mapped. */
+    @Test
+    fun dg12_unverifiedImagesAreWithheldAndReported() {
+        val dg12 = reparse(
+            DG12File("UTOPIA PASSPORT OFFICE", null as String?, null, null, null, png(), png(), null as String?, null)
+        )
+        val gate = ImageGate(emptySet(), decodeUnverified = false)
+
+        val mapped = dg12.toAdditionalDocumentDetails(gate)
+
+        assertEquals("UTOPIA PASSPORT OFFICE", mapped.issuingAuthority)
+        assertNull(mapped.imageOfFront)
+        assertNull(mapped.imageOfRear)
+        assertEquals(
+            listOf(
+                UndecodedImage(ChipImage.DOCUMENT_FRONT, UndecodedImage.Reason.UNVERIFIED),
+                UndecodedImage(ChipImage.DOCUMENT_REAR, UndecodedImage.Reason.UNVERIFIED),
+            ),
+            gate.undecodedImages,
+        )
+    }
+
     /** The usual shape: an issuer that fills in one or two fields. */
     @Test
     fun dg12_sparseFileMapsToNulls() {
@@ -115,7 +140,7 @@ class DataGroupMappersTest {
             DG12File("UTOPIA PASSPORT OFFICE", null as String?, null, null, null, null, null, null as String?, null)
         )
 
-        val mapped = dg12.toAdditionalDocumentDetails()
+        val mapped = dg12.toAdditionalDocumentDetails(ImageGate(emptySet(), decodeUnverified = true))
 
         assertEquals("UTOPIA PASSPORT OFFICE", mapped.issuingAuthority)
         assertNull(mapped.dateOfIssue)

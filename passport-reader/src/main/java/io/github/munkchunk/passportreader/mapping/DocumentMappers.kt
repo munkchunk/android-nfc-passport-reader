@@ -1,15 +1,15 @@
 package io.github.munkchunk.passportreader.mapping
 
-import android.graphics.Bitmap
 import io.github.munkchunk.passportreader.data.AdditionalDocumentDetails
 import io.github.munkchunk.passportreader.data.AdditionalPersonDetails
 import io.github.munkchunk.passportreader.data.MrzData
 import io.github.munkchunk.passportreader.data.PersonDetails
 import io.github.munkchunk.passportreader.model.BiometricEncoding
+import io.github.munkchunk.passportreader.model.ChipImage
 import io.github.munkchunk.passportreader.model.Sex
 import io.github.munkchunk.passportreader.model.error.PassportReadException
 import io.github.munkchunk.passportreader.utils.ImageDecoder
-import io.github.munkchunk.passportreader.utils.NfcLog
+import io.github.munkchunk.passportreader.utils.ImageGate
 import net.sf.scuba.data.Gender
 import org.jmrtd.cbeff.BiometricDataBlock
 import org.jmrtd.lds.icao.DG11File
@@ -103,12 +103,12 @@ internal fun DG11File.toAdditionalPersonDetails() = AdditionalPersonDetails(
     title = title,
 )
 
-internal fun DG12File.toAdditionalDocumentDetails() = AdditionalDocumentDetails(
+internal fun DG12File.toAdditionalDocumentDetails(gate: ImageGate) = AdditionalDocumentDetails(
     endorsementsAndObservations = endorsementsAndObservations,
     dateAndTimeOfPersonalization = dateAndTimeOfPersonalization,
     dateOfIssue = dateOfIssue,
-    imageOfFront = imageOfFront.toBitmapOrNull("front"),
-    imageOfRear = imageOfRear.toBitmapOrNull("rear"),
+    imageOfFront = imageOfFront?.let { gate.decodeUnlabelled(ChipImage.DOCUMENT_FRONT, it) },
+    imageOfRear = imageOfRear?.let { gate.decodeUnlabelled(ChipImage.DOCUMENT_REAR, it) },
     issuingAuthority = issuingAuthority,
     namesOfOtherPersons = namesOfOtherPersons,
     personalizationSystemSerialNumber = personalizationSystemSerialNumber,
@@ -125,19 +125,11 @@ internal fun BiometricDataBlock.toBiometricEncoding(): BiometricEncoding? = when
 }
 
 /**
- * One of DG12's document images: null when absent, and null when present but
- * undecodable - logged, because the panel then shows nothing and the log is
- * the only sign the chip carried an image. DG12 gives no MIME type, so the
- * format is told from the bytes: `BitmapFactory` alone returns null for any
- * JPEG 2000 scan.
+ * One of DG12's document images, which ICAO 9303-10 stores with no MIME type,
+ * so the format is told from the bytes. The log names its size and format,
+ * since a panel that shows nothing gives no other sign the chip held one.
  */
-private fun ByteArray?.toBitmapOrNull(which: String): Bitmap? = this?.let { bytes ->
-    try {
+private fun ImageGate.decodeUnlabelled(image: ChipImage, bytes: ByteArray) =
+    decode(image, "${bytes.size} bytes, ${ImageDecoder.sniffedMimeType(bytes)}") {
         ImageDecoder.decodeUnlabelled(bytes)
-    } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-        // Deliberately broad: an undecodable scan must not cost the rest of DG12.
-        val format = ImageDecoder.sniffedMimeType(bytes)
-        NfcLog.w(NfcLog.DATA_GROUPS, "DG12: $which image did not decode (${bytes.size} bytes, $format)", e)
-        null
     }
-}

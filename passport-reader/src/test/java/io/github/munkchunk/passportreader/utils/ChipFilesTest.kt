@@ -207,14 +207,23 @@ class ChipFilesTest {
         assertArrayEquals(cvca, fromApplication)
     }
 
+    /**
+     * The image gate compares an image's bytes with the bytes Passive
+     * Authentication hashed, so it does not rely on this; but the session's
+     * reads do, for speed and for reading the same document twice. A file of
+     * several blocks, read twice: the second read sends no READ BINARY at all.
+     */
     @Test
-    fun `a file is read from the chip once per session, and its first bytes once`() {
-        val chip = FakeChip(DG1)
+    fun `a file is read from the chip once per session`() {
+        val file = DG2_TAG + lengthOf(600) + ByteArray(600) { it.toByte() }
+        val chip = FakeChip(file)
         val service = PassportService(chip, 256, 223, 223, false, false)
-        repeat(2) {
-            assertArrayEquals(DG1, ChipFiles.read(service, PassportService.EF_DG1, 223, "EF.DG1") { it.readBytes() })
-        }
-        assertEquals(1, chip.reads.count { it.first == 0 })
+        assertArrayEquals(file, ChipFiles.bytes(service, PassportService.EF_DG2, 223, "EF.DG2"))
+        val firstRead = chip.reads.toList()
+        assertTrue("several blocks", firstRead.size > 2)
+
+        assertArrayEquals(file, ChipFiles.bytes(service, PassportService.EF_DG2, 223, "EF.DG2"))
+        assertEquals(firstRead, chip.reads)
     }
 
     @Test

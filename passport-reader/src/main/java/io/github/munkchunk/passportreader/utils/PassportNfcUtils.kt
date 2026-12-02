@@ -3,6 +3,7 @@ package io.github.munkchunk.passportreader.utils
 import android.graphics.Bitmap
 import io.github.munkchunk.passportreader.mapping.toBiometricEncoding
 import io.github.munkchunk.passportreader.model.BiometricEncoding
+import io.github.munkchunk.passportreader.model.ChipImage
 
 import org.jmrtd.lds.icao.DG2File
 import org.jmrtd.lds.icao.DG3File
@@ -15,7 +16,6 @@ import org.jmrtd.lds.iso39794.FaceImageDataBlock
 import org.jmrtd.lds.iso39794.FingerImageDataBlock
 import org.jmrtd.lds.iso39794.FingerImageRepresentationBlock
 
-import java.io.IOException
 
 internal object PassportNfcUtils {
 
@@ -88,47 +88,47 @@ internal object PassportNfcUtils {
      */
     internal const val BIOMETRIC_FORMAT = "BIOMETRIC_FORMAT"
 
-    /** The first face in DG2, in either biometric encoding. */
-    @Throws(IOException::class)
-    fun faceImage(dg2File: DG2File): Bitmap {
-        val face = faceImages(dg2File).firstOrNull() ?: throw IOException("No face image in DG2")
-        return ImageDecoder.decode(face, face.resolvedMimeType())
-    }
-
-    /** The first displayed portrait in DG5. */
-    @Throws(IOException::class)
-    fun portraitImage(dg5File: DG5File): Bitmap {
-        val portrait = dg5File.images.firstOrNull() ?: throw IOException("No portrait in DG5")
-        return ImageDecoder.decode(portrait, portrait.mimeType)
-    }
-
-    /** The first displayed signature or usual mark in DG7. */
-    @Throws(IOException::class)
-    fun signatureImage(dg7File: DG7File): Bitmap {
-        val signature = dg7File.images.firstOrNull() ?: throw IOException("No signature image in DG7")
-        return ImageDecoder.decode(signature, signature.mimeType)
-    }
-
     /**
-     * Every fingerprint in DG3 that decodes. One that does not - ISO/IEC 39794
-     * allows PGM, which nothing here decodes - is logged and skipped rather
-     * than costing the others.
-     *
-     * @throws IOException when none decodes.
+     * The first face in DG2, in either biometric encoding, decoded through
+     * [gate]; null when DG2 holds no face, or the gate did not decode it.
      */
-    @Throws(IOException::class)
-    fun fingerprintImages(dg3File: DG3File): List<Bitmap> {
-        val decoded = fingerImages(dg3File).mapIndexedNotNull { index, finger ->
-            val mimeType = finger.resolvedMimeType()
-            try {
-                ImageDecoder.decode(finger, mimeType)
-            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-                // Deliberately broad: one undecodable finger must not cost the others.
-                NfcLog.w(BIOMETRIC_FORMAT, "fingerprint-skipped: #$index $mimeType", e)
-                null
+    fun faceImage(dg2File: DG2File, gate: ImageGate): Bitmap? =
+        faceImages(dg2File).firstOrNull()?.let { face ->
+            val mimeType = face.resolvedMimeType()
+            gate.decode(ChipImage.FACE, "encoding=${faceEncoding(dg2File)} $mimeType") {
+                ImageDecoder.decode(face, mimeType)
             }
         }
-        if (decoded.isEmpty()) throw IOException("No decodable fingerprint image in DG3")
-        return decoded
-    }
+
+    /** The first displayed portrait in DG5, decoded through [gate]; null when there is none or it was not decoded. */
+    fun portraitImage(dg5File: DG5File, gate: ImageGate): Bitmap? =
+        dg5File.images.firstOrNull()?.let { portrait ->
+            gate.decode(ChipImage.PORTRAIT, portrait.mimeType ?: "no MIME type") {
+                ImageDecoder.decode(portrait, portrait.mimeType)
+            }
+        }
+
+    /**
+     * The first displayed signature or usual mark in DG7, decoded through
+     * [gate]; null when there is none or it was not decoded.
+     */
+    fun signatureImage(dg7File: DG7File, gate: ImageGate): Bitmap? =
+        dg7File.images.firstOrNull()?.let { signature ->
+            gate.decode(ChipImage.SIGNATURE, signature.mimeType ?: "no MIME type") {
+                ImageDecoder.decode(signature, signature.mimeType)
+            }
+        }
+
+    /**
+     * Every fingerprint in DG3 that [gate] decodes. One that is not decoded -
+     * ISO/IEC 39794 allows PGM, which nothing here decodes - is recorded by
+     * the gate and costs none of the others.
+     */
+    fun fingerprintImages(dg3File: DG3File, gate: ImageGate): List<Bitmap> =
+        fingerImages(dg3File).mapIndexedNotNull { index, finger ->
+            val mimeType = finger.resolvedMimeType()
+            gate.decode(ChipImage.FINGERPRINT, "#$index encoding=${fingerEncoding(dg3File)} $mimeType") {
+                ImageDecoder.decode(finger, mimeType)
+            }
+        }
 }

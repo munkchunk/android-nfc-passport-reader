@@ -22,7 +22,9 @@ Unit tests cover what can be tested away from a chip:
   data-group mapping and DG16 parsing; error classification from observed
   exception chains; when PACE retries; chip-authentication key choice;
   terminal credentials; CSCA loading; file and picture size limits, with
-  files served by a simulated chip through JMRTD's own reader.
+  files served by a simulated chip through JMRTD's own reader; which images
+  are decoded, including a forger's face under a document signer of their
+  own.
 - **Sample app:** MRZ parsing, dates, check digits, how DG11–DG16 are
   displayed, the camera-permission states, and palette contrast
   (`ContrastTest`; see

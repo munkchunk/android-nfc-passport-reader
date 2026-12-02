@@ -43,12 +43,32 @@ import io.github.munkchunk.passportreader.trust.CscaTrustStore
  *     val result = reader.readPassport(tag, documentNumber, dateOfBirth, dateOfExpiry)
  * }
  * ```
+ *
+ * The chip's images - face, portrait, signature, fingerprints, document
+ * scans - are decoded only when they are shown to be the issuer's: the bytes
+ * they are read from are the bytes whose hash matches EF.SOd, and EF.SOd's
+ * signature and certificate chain hold. Whoever brings a forged chip also brings its printed MRZ, so access
+ * control does not keep their images from the decoders; this does. An image
+ * left undecoded is listed in [Passport.undecodedImages] with its reason.
+ *
+ * @param decodeUnverifiedImages also decode images that are not shown to be
+ *   the issuer's, for an app that must show what a chip holds whatever its
+ *   verification, such as a diagnostic tool. They still pass the size limits.
  */
 class NfcPassportReader(
     private val context: Context,
     private val errorReporter: NfcErrorReporter? = null,
-    private val timingConfig: NfcReadTimingConfig = NfcReadTimingConfig()
+    private val timingConfig: NfcReadTimingConfig = NfcReadTimingConfig(),
+    private val decodeUnverifiedImages: Boolean = false,
 ) {
+
+    /** 0.1.4's constructor, kept so code compiled against it still links. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        context: Context,
+        errorReporter: NfcErrorReporter? = null,
+        timingConfig: NfcReadTimingConfig = NfcReadTimingConfig(),
+    ) : this(context, errorReporter, timingConfig, decodeUnverifiedImages = false)
     
     /** Null on a device with no NFC hardware. */
     private val adapter: NfcAdapter? = NfcAdapter.getDefaultAdapter(context)
@@ -143,7 +163,9 @@ class NfcPassportReader(
         return try {
             val mrzInfo = bacKeyMrzInfo(passportNumber, dateOfBirth, expiryDate)
             val passport = withContext(Dispatchers.IO) {
-                runInterruptible { ChipReader().read(tag, mrzInfo, trustStore, timingConfig, onStage) }
+                runInterruptible {
+                    ChipReader(decodeUnverifiedImages).read(tag, mrzInfo, trustStore, timingConfig, onStage)
+                }
             }
             NfcLog.d(TAG, "Read finished")
             logSummary(passport)

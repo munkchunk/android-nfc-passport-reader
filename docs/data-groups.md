@@ -81,6 +81,12 @@ which one the chip used. Images are decoded from JPEG, JPEG 2000 (via OpenJPEG),
 PNG and WSQ. A fingerprint in a format with no decoder here, such as PGM, is
 skipped and the others are kept.
 
+Every image, in this group or any other, is decoded only when its data group
+is shown to be the issuer's, unless the app asks for unverified images too.
+One that is not decoded, for that reason or any other, is listed in
+`Passport.undecodedImages`; see
+[design-notes.md](design-notes.md#images-are-decoded-only-when-verified).
+
 ### DG2: what each face record says
 
 Besides the image, each face record can describe it: the holder's eye and hair
@@ -110,7 +116,8 @@ ISO/IEC 39794 document has been read yet.
 DG12's images of the front and rear of the document carry no format label, so
 the format is detected from the image's first bytes. JPEG 2000, either as a JP2
 file or a bare codestream, goes to OpenJPEG; anything else goes to Android's
-decoder. An image that will not decode is left out of the result and logged.
+decoder. An image that will not decode is left out of the result, listed in
+`Passport.undecodedImages`, and logged.
 
 ### DG13: shown, not interpreted
 

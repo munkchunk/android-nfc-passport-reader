@@ -1,7 +1,9 @@
 public final class io/github/munkchunk/passportreader/NfcPassportReader {
 	public static final field Companion Lio/github/munkchunk/passportreader/NfcPassportReader$Companion;
-	public fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;)V
+	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;)V
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Z)V
+	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun isNfcAvailable ()Z
 	public final fun isNfcEnabled ()Z
 	public final fun readPassport-hUnOzRk (Landroid/nfc/Tag;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -114,8 +116,10 @@ public final class io/github/munkchunk/passportreader/data/MrzData$Companion {
 public final class io/github/munkchunk/passportreader/data/Passport : android/os/Parcelable {
 	public static final field CREATOR Landroid/os/Parcelable$Creator;
 	public fun <init> ()V
-	public fun <init> ([BLandroid/graphics/Bitmap;Lio/github/munkchunk/passportreader/model/BiometricEncoding;Ljava/util/List;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Ljava/util/List;Lio/github/munkchunk/passportreader/data/PersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;[BLjava/util/List;Lio/github/munkchunk/passportreader/model/DocumentFeatures;Lio/github/munkchunk/passportreader/data/MrzData;Lio/github/munkchunk/passportreader/model/CertificateDetails;Ljava/util/List;Lio/github/munkchunk/passportreader/model/VerificationReport;)V
+	public synthetic fun <init> ([BLandroid/graphics/Bitmap;Lio/github/munkchunk/passportreader/model/BiometricEncoding;Ljava/util/List;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Ljava/util/List;Lio/github/munkchunk/passportreader/data/PersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;[BLjava/util/List;Lio/github/munkchunk/passportreader/model/DocumentFeatures;Lio/github/munkchunk/passportreader/data/MrzData;Lio/github/munkchunk/passportreader/model/CertificateDetails;Ljava/util/List;Lio/github/munkchunk/passportreader/model/VerificationReport;)V
 	public synthetic fun <init> ([BLandroid/graphics/Bitmap;Lio/github/munkchunk/passportreader/model/BiometricEncoding;Ljava/util/List;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Ljava/util/List;Lio/github/munkchunk/passportreader/data/PersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;[BLjava/util/List;Lio/github/munkchunk/passportreader/model/DocumentFeatures;Lio/github/munkchunk/passportreader/data/MrzData;Lio/github/munkchunk/passportreader/model/CertificateDetails;Ljava/util/List;Lio/github/munkchunk/passportreader/model/VerificationReport;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> ([BLandroid/graphics/Bitmap;Lio/github/munkchunk/passportreader/model/BiometricEncoding;Ljava/util/List;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Ljava/util/List;Lio/github/munkchunk/passportreader/data/PersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;[BLjava/util/List;Lio/github/munkchunk/passportreader/model/DocumentFeatures;Lio/github/munkchunk/passportreader/data/MrzData;Lio/github/munkchunk/passportreader/model/CertificateDetails;Ljava/util/List;Lio/github/munkchunk/passportreader/model/VerificationReport;Ljava/util/List;)V
+	public synthetic fun <init> ([BLandroid/graphics/Bitmap;Lio/github/munkchunk/passportreader/model/BiometricEncoding;Ljava/util/List;Landroid/graphics/Bitmap;Landroid/graphics/Bitmap;Ljava/util/List;Lio/github/munkchunk/passportreader/data/PersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;[BLjava/util/List;Lio/github/munkchunk/passportreader/model/DocumentFeatures;Lio/github/munkchunk/passportreader/data/MrzData;Lio/github/munkchunk/passportreader/model/CertificateDetails;Ljava/util/List;Lio/github/munkchunk/passportreader/model/VerificationReport;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describeContents ()I
 	public final fun getAdditionalDocumentDetails ()Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;
 	public final fun getAdditionalPersonDetails ()Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;
@@ -133,6 +137,7 @@ public final class io/github/munkchunk/passportreader/data/Passport : android/os
 	public final fun getPortrait ()Landroid/graphics/Bitmap;
 	public final fun getSignature ()Landroid/graphics/Bitmap;
 	public final fun getSodBytes ()[B
+	public final fun getUndecodedImages ()Ljava/util/List;
 	public final fun getVerificationReport ()Lio/github/munkchunk/passportreader/model/VerificationReport;
 	public final fun setAdditionalDocumentDetails (Lio/github/munkchunk/passportreader/data/AdditionalDocumentDetails;)V
 	public final fun setAdditionalPersonDetails (Lio/github/munkchunk/passportreader/data/AdditionalPersonDetails;)V
@@ -150,6 +155,7 @@ public final class io/github/munkchunk/passportreader/data/Passport : android/os
 	public final fun setPortrait (Landroid/graphics/Bitmap;)V
 	public final fun setSignature (Landroid/graphics/Bitmap;)V
 	public final fun setSodBytes ([B)V
+	public final fun setUndecodedImages (Ljava/util/List;)V
 	public final fun setVerificationReport (Lio/github/munkchunk/passportreader/model/VerificationReport;)V
 	public fun writeToParcel (Landroid/os/Parcel;I)V
 }
@@ -357,6 +363,19 @@ public final class io/github/munkchunk/passportreader/model/CheckVerdict$Creator
 	public synthetic fun createFromParcel (Landroid/os/Parcel;)Ljava/lang/Object;
 	public final fun newArray (I)[Lio/github/munkchunk/passportreader/model/CheckVerdict;
 	public synthetic fun newArray (I)[Ljava/lang/Object;
+}
+
+public final class io/github/munkchunk/passportreader/model/ChipImage : java/lang/Enum {
+	public static final field DOCUMENT_FRONT Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static final field DOCUMENT_REAR Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static final field FACE Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static final field FINGERPRINT Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static final field PORTRAIT Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static final field SIGNATURE Lio/github/munkchunk/passportreader/model/ChipImage;
+	public final fun getDataGroup ()I
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static fun values ()[Lio/github/munkchunk/passportreader/model/ChipImage;
 }
 
 public final class io/github/munkchunk/passportreader/model/DataGroupHash : android/os/Parcelable {
@@ -612,6 +631,40 @@ public final class io/github/munkchunk/passportreader/model/Sex$Creator : androi
 	public synthetic fun newArray (I)[Ljava/lang/Object;
 }
 
+public final class io/github/munkchunk/passportreader/model/UndecodedImage : android/os/Parcelable {
+	public static final field CREATOR Landroid/os/Parcelable$Creator;
+	public fun <init> (Lio/github/munkchunk/passportreader/model/ChipImage;Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;)V
+	public final fun component1 ()Lio/github/munkchunk/passportreader/model/ChipImage;
+	public final fun component2 ()Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+	public final fun copy (Lio/github/munkchunk/passportreader/model/ChipImage;Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;)Lio/github/munkchunk/passportreader/model/UndecodedImage;
+	public static synthetic fun copy$default (Lio/github/munkchunk/passportreader/model/UndecodedImage;Lio/github/munkchunk/passportreader/model/ChipImage;Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;ILjava/lang/Object;)Lio/github/munkchunk/passportreader/model/UndecodedImage;
+	public fun describeContents ()I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDataGroup ()I
+	public final fun getImage ()Lio/github/munkchunk/passportreader/model/ChipImage;
+	public final fun getReason ()Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+	public fun writeToParcel (Landroid/os/Parcel;I)V
+}
+
+public final class io/github/munkchunk/passportreader/model/UndecodedImage$Creator : android/os/Parcelable$Creator {
+	public fun <init> ()V
+	public final fun createFromParcel (Landroid/os/Parcel;)Lio/github/munkchunk/passportreader/model/UndecodedImage;
+	public synthetic fun createFromParcel (Landroid/os/Parcel;)Ljava/lang/Object;
+	public final fun newArray (I)[Lio/github/munkchunk/passportreader/model/UndecodedImage;
+	public synthetic fun newArray (I)[Ljava/lang/Object;
+}
+
+public final class io/github/munkchunk/passportreader/model/UndecodedImage$Reason : java/lang/Enum {
+	public static final field DOES_NOT_DECODE Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+	public static final field TOO_LARGE Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+	public static final field UNVERIFIED Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+	public static fun values ()[Lio/github/munkchunk/passportreader/model/UndecodedImage$Reason;
+}
+
 public final class io/github/munkchunk/passportreader/model/VerificationReport : android/os/Parcelable {
 	public static final field CREATOR Landroid/os/Parcelable$Creator;
 	public fun <init> ()V
@@ -742,8 +795,10 @@ public final class io/github/munkchunk/passportreader/model/error/PassportReadEx
 }
 
 public final class io/github/munkchunk/passportreader/reader/NfcPassportReaderManager {
-	public fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;)V
+	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;)V
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Z)V
+	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun attachActivity (Landroid/app/Activity;)V
 	public final fun clearPendingTagEvents ()V
 	public final fun detachActivity ()V

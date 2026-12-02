@@ -6,6 +6,7 @@ import org.jmrtd.BACKey
 import org.jmrtd.protocol.EACCAResult
 import org.jmrtd.protocol.EACTAResult
 import java.security.cert.Certificate
+import java.util.TreeMap
 
 /**
  * What a read has established so far about a document's authenticity.
@@ -91,6 +92,13 @@ internal class VerificationState {
     fun setHt(verdict: CheckVerdict, reason: String?, hashes: MutableMap<Int, HashMatchResult>?) {
         ht = CheckResult(verdict, reason)
         hashResults = hashes
+    }
+
+    /** Records Passive Authentication's three verdicts, the chain and the hashes, as a read reports them. */
+    fun recordPassive(passive: PassiveAuthResult) {
+        ds = passive.ds
+        setCs(passive.cs.verdict, passive.cs.reason, passive.chain)
+        setHt(passive.ht.verdict, passive.ht.reason, TreeMap(passive.hashes))
     }
 
     fun setEac(verdict: CheckVerdict, reason: String?, result: EACTAResult?) {
