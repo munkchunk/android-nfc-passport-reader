@@ -56,14 +56,15 @@ internal class ImageGate(private val verifiedGroups: Set<Int>, private val decod
 
     private fun notDecoded(image: ChipImage, reason: Reason, detail: String, cause: Exception?): Bitmap? {
         undecoded += UndecodedImage(image, reason)
-        val tag = if (image.dataGroup == DOCUMENT_GROUP) NfcLog.DATA_GROUPS else PassportNfcUtils.BIOMETRIC_FORMAT
+        val tag = if (image.dataGroup in BIOMETRIC_GROUPS) PassportNfcUtils.BIOMETRIC_FORMAT else NfcLog.DATA_GROUPS
         val suffix = if (detail.isEmpty()) "" else " ($detail)"
         NfcLog.w(tag, "image-not-decoded: $image DG${image.dataGroup} $reason$suffix", cause)
         return null
     }
 
     companion object {
-        private const val DOCUMENT_GROUP = 12
+        /** The groups whose images are logged under BIOMETRIC_FORMAT; the rest go under DATA_GROUPS. */
+        private val BIOMETRIC_GROUPS = setOf(2, 3, 5, 7)
 
         /**
          * The data groups whose images may be decoded: those [decodedFrom]

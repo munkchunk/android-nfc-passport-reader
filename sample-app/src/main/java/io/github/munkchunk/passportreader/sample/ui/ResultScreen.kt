@@ -1,7 +1,6 @@
 package io.github.munkchunk.passportreader.sample.ui
 
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -49,6 +48,8 @@ import io.github.munkchunk.passportreader.model.HairColour
 import io.github.munkchunk.passportreader.model.CertificateDetails
 import io.github.munkchunk.passportreader.model.CertificateRole
 import io.github.munkchunk.passportreader.model.CheckVerdict
+import io.github.munkchunk.passportreader.model.ChipImage as ImageKind
+import io.github.munkchunk.passportreader.model.UndecodedImage
 import io.github.munkchunk.passportreader.sample.R
 import io.github.munkchunk.passportreader.sample.mrz.MrzDates
 import io.github.munkchunk.passportreader.sample.ui.theme.ExpiredPill
@@ -82,6 +83,9 @@ fun ResultScreen(
     ) {
         IdentityPanel(passport)
         VerificationPanel(passport)
+        // Only when an image was present but not shown, so it is rare and
+        // moves nothing on an ordinary read.
+        passport.undecodedImages.takeIf { it.isNotEmpty() }?.let { ImagesNotShownPanel(it) }
         BiometricPanel(passport)
         passport.documentSigner?.let { SignerPanel(it) }
         passport.chainCertificates?.takeIf { it.isNotEmpty() }?.let { ChainPanel(it) }
@@ -328,17 +332,11 @@ private fun ImagePanel(@StringRes title: Int, dataGroup: Int, image: Bitmap) {
 
 @Composable
 private fun PersonDetailsPanel(details: AdditionalPersonDetails) {
-    val proofBytes = details.proofOfCitizenship?.takeIf { it.isNotEmpty() }
-    val proof = remember(proofBytes) {
-        proofBytes?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
-    }
-    val fields = details.displayRows().toMutableList()
-    if (proofBytes != null && proof == null) {
-        // Say it is there even though it cannot be shown; silence would read as absent.
-        fields += R.string.field_proof_of_citizenship to
-            stringResource(R.string.proof_of_citizenship_undecoded, proofBytes.size)
-    }
-    val images = listOfNotNull(proof?.let { R.string.field_proof_of_citizenship to it })
+    // The library's decode, never the raw bytes: it decodes only under the
+    // same rule as every other image, and one it did not decode is listed
+    // in the Images not shown panel.
+    val fields = details.displayRows()
+    val images = listOfNotNull(details.proofOfCitizenshipImage?.let { R.string.field_proof_of_citizenship to it })
     if (fields.isEmpty() && images.isEmpty()) return
 
     Panel(title = stringResource(R.string.panel_personal_details), trailing = { DataGroupTag(11) }) {
@@ -571,6 +569,42 @@ private fun BiometricPanel(passport: Passport) {
         if (face != null) FaceDetailRows(face)
     }
 }
+
+/**
+ * Images the chip holds that the library did not decode, and why, so a
+ * missing image never reads as one the chip does not have.
+ */
+@Composable
+private fun ImagesNotShownPanel(images: List<UndecodedImage>) {
+    Panel(title = stringResource(R.string.panel_images_not_shown)) {
+        images.forEach { undecoded ->
+            CertRow(
+                stringResource(R.string.image_in_group, stringResource(undecoded.image.label()), undecoded.dataGroup),
+                stringResource(undecoded.reason.label()),
+            )
+        }
+    }
+}
+
+// The library's ChipImage, imported as ImageKind: ChipImage here is the composable that shows one.
+@StringRes
+private fun ImageKind.label(): Int = when (this) {
+    ImageKind.FACE -> R.string.image_face
+    ImageKind.FINGERPRINT -> R.string.image_fingerprint
+    ImageKind.PORTRAIT -> R.string.image_portrait
+    ImageKind.SIGNATURE -> R.string.image_signature
+    ImageKind.PROOF_OF_CITIZENSHIP -> R.string.field_proof_of_citizenship
+    ImageKind.DOCUMENT_FRONT -> R.string.image_document_front
+    ImageKind.DOCUMENT_REAR -> R.string.image_document_rear
+}
+
+@StringRes
+private fun UndecodedImage.Reason.label(): Int = when (this) {
+    UndecodedImage.Reason.UNVERIFIED -> R.string.image_reason_unverified
+    UndecodedImage.Reason.TOO_LARGE -> R.string.image_reason_too_large
+    UndecodedImage.Reason.DOES_NOT_DECODE -> R.string.image_reason_does_not_decode
+}
+
 
 @Composable
 private fun FaceDetailRows(face: FaceDetails) {

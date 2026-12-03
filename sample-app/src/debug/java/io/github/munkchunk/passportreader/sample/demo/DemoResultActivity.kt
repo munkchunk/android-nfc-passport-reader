@@ -28,6 +28,7 @@ import io.github.munkchunk.passportreader.model.CertificateDetails
 import io.github.munkchunk.passportreader.model.CertificateRole
 import io.github.munkchunk.passportreader.model.CheckResult
 import io.github.munkchunk.passportreader.model.CheckVerdict
+import io.github.munkchunk.passportreader.model.ChipImage
 import io.github.munkchunk.passportreader.model.DataGroupHash
 import io.github.munkchunk.passportreader.model.EyeColour
 import io.github.munkchunk.passportreader.model.FaceDetails
@@ -35,6 +36,7 @@ import io.github.munkchunk.passportreader.model.FacePose
 import io.github.munkchunk.passportreader.model.HairColour
 import io.github.munkchunk.passportreader.model.QualityScore
 import io.github.munkchunk.passportreader.model.Sex
+import io.github.munkchunk.passportreader.model.UndecodedImage
 import io.github.munkchunk.passportreader.model.VerificationReport
 import io.github.munkchunk.passportreader.sample.ui.ResultScreen
 import io.github.munkchunk.passportreader.sample.ui.theme.PassportReaderTheme
@@ -48,10 +50,13 @@ import java.io.ByteArrayOutputStream
  * ```
  * adb shell am start -n io.github.munkchunk.passportreader.sample/.demo.DemoResultActivity
  * adb shell am start -n io.github.munkchunk.passportreader.sample/.demo.DemoResultActivity --ez noFace true
+ * adb shell am start -n io.github.munkchunk.passportreader.sample/.demo.DemoResultActivity --ez undecoded true
  * ```
  *
  * `noFace` drops the DG2 face and its record, so the holder panel falls back to the DG5
- * portrait, which also keeps its own panel. The holder is the ICAO 9303 specimen, whose MRZ check digits
+ * portrait, which also keeps its own panel. `undecoded` leaves the proof of
+ * citizenship and the document's rear undecoded, so the Images not shown panel
+ * appears. The holder is the ICAO 9303 specimen, whose MRZ check digits
  * all verify; the rest is made up in the same spirit, and the images are
  * drawn here rather than taken from anywhere.
  */
@@ -59,7 +64,10 @@ class DemoResultActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val passport = demoPassport(withFace = !intent.getBooleanExtra("noFace", false))
+        val passport = demoPassport(
+            withFace = !intent.getBooleanExtra("noFace", false),
+            undecoded = intent.getBooleanExtra("undecoded", false),
+        )
         setContent {
             PassportReaderTheme {
                 Surface(
@@ -77,7 +85,7 @@ class DemoResultActivity : ComponentActivity() {
     }
 }
 
-private fun demoPassport(withFace: Boolean) = Passport(
+private fun demoPassport(withFace: Boolean, undecoded: Boolean) = Passport(
     face = if (withFace) silhouette(Color.rgb(0x9A, 0xB0, 0xA2)) else null,
     // Only with a face: without one, the demo stands for a document with no DG2 face record.
     faceEncoding = if (withFace) BiometricEncoding.ISO_39794 else null,
@@ -126,6 +134,7 @@ private fun demoPassport(withFace: Boolean) = Passport(
         otherValidTDNumbers = listOf("D23145890"),
         custodyInformation = "NONE",
         proofOfCitizenship = card("CITIZENSHIP", Color.rgb(0xE8, 0xDC, 0xC4)).toPng(),
+        proofOfCitizenshipImage = if (undecoded) null else card("CITIZENSHIP", Color.rgb(0xE8, 0xDC, 0xC4)),
     ),
     additionalDocumentDetails = AdditionalDocumentDetails(
         issuingAuthority = "UTOPIA PASSPORT OFFICE",
@@ -136,7 +145,11 @@ private fun demoPassport(withFace: Boolean) = Passport(
         dateAndTimeOfPersonalization = "20020412140509",
         personalizationSystemSerialNumber = "PS-000142",
         imageOfFront = card("FRONT", Color.rgb(0x2D, 0x6A, 0x4F)),
-        imageOfRear = card("REAR", Color.rgb(0x1B, 0x43, 0x32)),
+        imageOfRear = if (undecoded) null else card("REAR", Color.rgb(0x1B, 0x43, 0x32)),
+    ),
+    undecodedImages = if (!undecoded) emptyList() else listOf(
+        UndecodedImage(ChipImage.PROOF_OF_CITIZENSHIP, UndecodedImage.Reason.TOO_LARGE),
+        UndecodedImage(ChipImage.DOCUMENT_REAR, UndecodedImage.Reason.DOES_NOT_DECODE),
     ),
     // An invented signer, long enough in every field to show how the certificate rows wrap.
     documentSigner = DEMO_DSC,

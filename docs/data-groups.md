@@ -111,13 +111,19 @@ The two encodings differ here:
 The mapping is tested against records built and parsed back with JMRTD. No
 ISO/IEC 39794 document has been read yet.
 
-### DG12: document images
+### DG11 and DG12: images without a format label
 
-DG12's images of the front and rear of the document carry no format label, so
-the format is detected from the image's first bytes. JPEG 2000, either as a JP2
+DG11's proof of citizenship and DG12's images of the front and rear of the
+document carry no format label, so the format is detected from the image's
+first bytes. JPEG 2000, either as a JP2
 file or a bare codestream, goes to OpenJPEG; anything else goes to Android's
 decoder. An image that will not decode is left out of the result, listed in
 `Passport.undecodedImages`, and logged.
+
+DG11's proof of citizenship is returned twice: decoded, as
+`proofOfCitizenshipImage`, under the same rule as every other image, and as
+`proofOfCitizenship`, the bytes exactly as the chip sent them, whether or not
+DG11 verified. An app that decodes those bytes itself skips the rule.
 
 ### DG13: shown, not interpreted
 

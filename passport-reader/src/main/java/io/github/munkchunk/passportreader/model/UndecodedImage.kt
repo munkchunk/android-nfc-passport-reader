@@ -50,6 +50,9 @@ enum class ChipImage(val dataGroup: Int) {
     /** The displayed signature or usual mark, DG7. */
     SIGNATURE(7),
 
+    /** The proof of citizenship, DG11. */
+    PROOF_OF_CITIZENSHIP(11),
+
     /** The image of the document's front, DG12. */
     DOCUMENT_FRONT(12),
 

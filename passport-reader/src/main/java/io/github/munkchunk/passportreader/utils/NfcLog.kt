@@ -9,7 +9,7 @@ internal object NfcLog {
     /**
      * Tag for which optional data groups a read found and fetched:
      * `adb logcat -s DATA_GROUPS` gives one absent / read / failed line per
-     * group, and says when one of DG12's images would not decode. Both test
+     * group, and says when DG11's or DG12's images were not decoded. Both test
      * documents carry only DG1, DG2 and DG14, so this is the only evidence of
      * how the other groups behave.
      */

@@ -122,7 +122,6 @@
     <string name="field_other_documents">Other valid travel documents</string>
     <string name="field_custody">Custody information</string>
     <string name="field_proof_of_citizenship">Proof of citizenship</string>
-    <string name="proof_of_citizenship_undecoded">Present, %1$d bytes · image could not be decoded</string>
     <!-- DG13's contents are defined by each issuer, so only its size and bytes are shown. -->
     <string name="optional_details_summary">Issuer-defined format · %1$d bytes</string>
     <string name="field_contents">Contents</string>
@@ -152,6 +151,18 @@
     <string name="check_hash_mismatch">Does not match what the issuer signed: %1$s</string>
     <string name="check_hash_unchecked">Not checked: %1$s</string>
 
+    <string name="panel_images_not_shown">Images not shown</string>
+    <!-- An image's name and its data group, e.g. "Face (DG2)". -->
+    <string name="image_in_group">%1$s (DG%2$d)</string>
+    <string name="image_face">Face</string>
+    <string name="image_fingerprint">Fingerprint</string>
+    <string name="image_portrait">Portrait</string>
+    <string name="image_signature">Signature</string>
+    <string name="image_document_front">Document front</string>
+    <string name="image_document_rear">Document rear</string>
+    <string name="image_reason_unverified">Not decoded: could not be verified</string>
+    <string name="image_reason_too_large">Too large to decode</string>
+    <string name="image_reason_does_not_decode">Could not be decoded</string>
     <string name="panel_biometrics">Biometric data</string>
     <string name="field_face_encoding">Face encoding</string>
     <string name="encoding_iso19794">ISO/IEC 19794</string>

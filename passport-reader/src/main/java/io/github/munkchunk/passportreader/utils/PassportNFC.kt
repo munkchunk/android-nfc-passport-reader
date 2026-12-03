@@ -124,8 +124,8 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     private var chipAuthenticationDg14: ByteArray? = null
 
     /**
-     * Each image group's bytes exactly as read and parsed: DG2, DG3, DG5, DG7
-     * and DG12. [verifySecurity] holds them to the bytes Passive
+     * Each image group's bytes exactly as read and parsed: DG2, DG3, DG5, DG7,
+     * DG11 and DG12. [verifySecurity] holds them to the bytes Passive
      * Authentication hashed, so an image is decoded only from the issuer's
      * bytes, whatever the chip answers to a second read.
      */
@@ -215,7 +215,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             readFile(PassportService.EF_DG7, "EF.DG7", maxBlockSize, parse = keepingBytes(7) { DG7File(it) })
         }
         dg11File = readOptionalDataGroup(11, listed) {
-            readFile(PassportService.EF_DG11, "EF.DG11", maxBlockSize) { DG11File(it) }
+            readFile(PassportService.EF_DG11, "EF.DG11", maxBlockSize, parse = keepingBytes(11) { DG11File(it) })
         }
         dg12File = readOptionalDataGroup(12, listed) {
             readFile(PassportService.EF_DG12, "EF.DG12", maxBlockSize, parse = keepingBytes(12) { DG12File(it) })

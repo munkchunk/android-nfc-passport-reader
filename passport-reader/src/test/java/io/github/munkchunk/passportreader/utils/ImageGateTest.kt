@@ -155,7 +155,7 @@ class ImageGateTest {
     fun `each image has its data group`() {
         assertEquals(12, UndecodedImage(ChipImage.DOCUMENT_REAR, Reason.UNVERIFIED).dataGroup)
         assertEquals(
-            mapOf(2 to 1, 3 to 1, 5 to 1, 7 to 1, 12 to 2),
+            mapOf(2 to 1, 3 to 1, 5 to 1, 7 to 1, 11 to 1, 12 to 2),
             ChipImage.entries.groupingBy { it.dataGroup }.eachCount(),
         )
     }
@@ -189,6 +189,46 @@ class ImageGateTest {
         val gate = ImageGate(ImageGate.verifiedGroups(passiveFor(issuer, issuer), readDg2), decodeUnverified = false)
         assertNotNull(gate.decode(ChipImage.FACE) { bitmap() })
         assertEquals(emptyList<UndecodedImage>(), gate.undecodedImages)
+    }
+
+    /** A document with DG11, its bytes as a read keeps them for the gate. */
+    private val withDg11 = TestDocuments.DATA_GROUPS + (11 to TestDocuments.tlv(0x6B, byteArrayOf(0x5F, 0x2E, 1, 9)))
+
+    private fun gateFor(issuer: TestDocuments.Pki, trusted: TestDocuments.Pki, read: Map<Int, ByteArray>): ImageGate {
+        val passive = PassiveAuthentication(trusted.trustStore(), now = { TestDocuments.NOW })
+            .verify(TestDocuments.securityObject(issuer, withDg11), FakeChip.holding(withDg11), false)
+        return ImageGate(ImageGate.verifiedGroups(passive, read), decodeUnverified = false)
+    }
+
+    @Test
+    fun `a forger's proof of citizenship, under a document signer of their own, is not decoded`() {
+        val gate = gateFor(
+            issuer = TestDocuments.pki(country = "UT"),
+            trusted = TestDocuments.pki(country = "ZZ"),
+            read = mapOf(11 to withDg11.getValue(11)),
+        )
+        var decoderCalled = false
+        assertNull(gate.decode(ChipImage.PROOF_OF_CITIZENSHIP) { decoderCalled = true; bitmap() })
+        assertFalse(decoderCalled)
+        assertEquals(listOf(UndecodedImage(ChipImage.PROOF_OF_CITIZENSHIP, Reason.UNVERIFIED)), gate.undecodedImages)
+    }
+
+    @Test
+    fun `the issuer's proof of citizenship is decoded`() {
+        val issuer = TestDocuments.pki()
+        val gate = gateFor(issuer, issuer, read = mapOf(11 to withDg11.getValue(11)))
+        assertNotNull(gate.decode(ChipImage.PROOF_OF_CITIZENSHIP) { bitmap() })
+        assertEquals(emptyList<UndecodedImage>(), gate.undecodedImages)
+    }
+
+    @Test
+    fun `a proof of citizenship whose bytes were not kept for the gate is not decoded`() {
+        // What a read would do if DG11 were parsed without keeping its bytes:
+        // the issuer's own DG11 is then withheld as unverified.
+        val issuer = TestDocuments.pki()
+        val gate = gateFor(issuer, issuer, read = mapOf(2 to withDg11.getValue(2)))
+        assertNull(gate.decode(ChipImage.PROOF_OF_CITIZENSHIP) { bitmap() })
+        assertEquals(listOf(UndecodedImage(ChipImage.PROOF_OF_CITIZENSHIP, Reason.UNVERIFIED)), gate.undecodedImages)
     }
 
     /** A PNG whose header claims [width] x [height]; see ImageDecoderSizeTest. */

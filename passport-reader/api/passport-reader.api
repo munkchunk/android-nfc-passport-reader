@@ -55,8 +55,10 @@ public final class io/github/munkchunk/passportreader/data/AdditionalDocumentDet
 public final class io/github/munkchunk/passportreader/data/AdditionalPersonDetails : android/os/Parcelable {
 	public static final field CREATOR Landroid/os/Parcelable$Creator;
 	public fun <init> ()V
-	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;[BILjava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;[BILjava/util/List;Ljava/lang/String;Ljava/lang/String;)V
 	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;[BILjava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;[BILjava/util/List;Ljava/lang/String;Ljava/lang/String;Landroid/graphics/Bitmap;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;[BILjava/util/List;Ljava/lang/String;Ljava/lang/String;Landroid/graphics/Bitmap;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public fun describeContents ()I
 	public final fun getCustodyInformation ()Ljava/lang/String;
 	public final fun getFullDateOfBirth ()Ljava/lang/String;
@@ -69,6 +71,7 @@ public final class io/github/munkchunk/passportreader/data/AdditionalPersonDetai
 	public final fun getPlaceOfBirth ()Ljava/util/List;
 	public final fun getProfession ()Ljava/lang/String;
 	public final fun getProofOfCitizenship ()[B
+	public final fun getProofOfCitizenshipImage ()Landroid/graphics/Bitmap;
 	public final fun getTag ()I
 	public final fun getTagPresenceList ()Ljava/util/List;
 	public final fun getTelephone ()Ljava/lang/String;
@@ -84,6 +87,7 @@ public final class io/github/munkchunk/passportreader/data/AdditionalPersonDetai
 	public final fun setPlaceOfBirth (Ljava/util/List;)V
 	public final fun setProfession (Ljava/lang/String;)V
 	public final fun setProofOfCitizenship ([B)V
+	public final fun setProofOfCitizenshipImage (Landroid/graphics/Bitmap;)V
 	public final fun setTag (I)V
 	public final fun setTagPresenceList (Ljava/util/List;)V
 	public final fun setTelephone (Ljava/lang/String;)V
@@ -371,6 +375,7 @@ public final class io/github/munkchunk/passportreader/model/ChipImage : java/lan
 	public static final field FACE Lio/github/munkchunk/passportreader/model/ChipImage;
 	public static final field FINGERPRINT Lio/github/munkchunk/passportreader/model/ChipImage;
 	public static final field PORTRAIT Lio/github/munkchunk/passportreader/model/ChipImage;
+	public static final field PROOF_OF_CITIZENSHIP Lio/github/munkchunk/passportreader/model/ChipImage;
 	public static final field SIGNATURE Lio/github/munkchunk/passportreader/model/ChipImage;
 	public final fun getDataGroup ()I
 	public static fun getEntries ()Lkotlin/enums/EnumEntries;

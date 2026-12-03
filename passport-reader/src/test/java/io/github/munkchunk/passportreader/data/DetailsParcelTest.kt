@@ -119,6 +119,8 @@ class DetailsParcelTest {
             placeOfBirth = listOf("ANYTOWN", "UTOPIA")
             profession = "ENGINEER"
             proofOfCitizenship = byteArrayOf(1, 2, 3, -1)
+            proofOfCitizenshipImage =
+                Bitmap.createBitmap(5, 2, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.BLUE) }
             tag = 0x6B
             tagPresenceList = listOf(0x5F0E, 0x5F10, 0x5F11)
             telephone = "+44 1234 567890"
@@ -138,6 +140,10 @@ class DetailsParcelTest {
         assertEquals(listOf("ANYTOWN", "UTOPIA"), copy.placeOfBirth)
         assertEquals("ENGINEER", copy.profession)
         assertArrayEquals(byteArrayOf(1, 2, 3, -1), copy.proofOfCitizenship)
+        val proof = copy.proofOfCitizenshipImage
+        assertNotNull(proof)
+        assertEquals(5, proof!!.width)
+        assertEquals(2, proof.height)
         assertEquals(0x6B, copy.tag)
         assertEquals(listOf(0x5F0E, 0x5F10, 0x5F11), copy.tagPresenceList)
         assertEquals("+44 1234 567890", copy.telephone)
@@ -163,6 +169,7 @@ class DetailsParcelTest {
         assertNull(copy.placeOfBirth)
         assertNull(copy.tagPresenceList)
         assertNull(copy.proofOfCitizenship)
+        assertNull(copy.proofOfCitizenshipImage)
         assertEquals("DR", copy.title)
     }
 

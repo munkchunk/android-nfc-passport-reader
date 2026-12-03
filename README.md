@@ -115,8 +115,8 @@ are easier to search for untranslated.
 
 ### Images
 
-The chip's images (face, portrait, signature, fingerprints and document
-scans) are decoded only when they are shown to be the issuer's: the bytes
+The chip's images (face, portrait, signature, fingerprints, proof of
+citizenship and document scans) are decoded only when they are shown to be the issuer's: the bytes
 they come from are the bytes whose hash matches EF.SOd, and EF.SOd's signature
 and certificate chain hold.
 Any image left undecoded is listed in `Passport.undecodedImages` with its

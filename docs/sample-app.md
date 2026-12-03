@@ -33,8 +33,10 @@ contains, so it shows everything the library returns rather than a summary.
 
 For the same reason the app sets `decodeUnverifiedImages`, so a chip's images
 are shown whether or not they verify; the verification panel says what
-failed. It does not list `Passport.undecodedImages`, so an image too large or
-corrupt to decode is simply absent.
+failed. An image the chip holds that still was not decoded, too large or
+corrupt, is listed in an **Images not shown** panel straight after
+verification, with the reason, so it never looks as if the chip had none. The
+panel appears only then, so on an ordinary read nothing moves.
 
 ### Layout
 
@@ -67,9 +69,11 @@ is not pushed down by data most documents lack.
   **shows any value that does not fit that form exactly as stored** rather
   than guessing: issuers do not all follow ICAO 9303 here, and a guess would
   be wrong without anyone noticing.
-- A DG11 proof-of-citizenship image that will not decode is shown as present,
-  with its size, since leaving it out would look as if the chip had no such
-  image.
+- Images come from the library, already decoded. The app never decodes the
+  bytes DG11 also returns, so every image it shows has passed the library's
+  checks. A DG11 proof of citizenship that was not decoded is listed under
+  Images not shown instead, and a DG11 with nothing else to show gets no
+  panel.
 - DG13's contents are defined by each issuer, so its panel shows only its size
   and its first 256 bytes in hex: any reading of them would be a guess.
 - DG16 shows one block per person; an entry with none of its four fields is
