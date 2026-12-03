@@ -85,7 +85,7 @@ internal fun bacKeyMrzInfo(documentNumber: String, dateOfBirth: String, dateOfEx
     throw PassportReadException.WrongMrz(message = "MRZ refused before reading: ${e.javaClass.simpleName}")
 }
 
-internal fun DG11File.toAdditionalPersonDetails() = AdditionalPersonDetails(
+internal fun DG11File.toAdditionalPersonDetails(gate: ImageGate) = AdditionalPersonDetails(
     custodyInformation = custodyInformation,
     fullDateOfBirth = fullDateOfBirth,
     nameOfHolder = nameOfHolder,
@@ -101,6 +101,7 @@ internal fun DG11File.toAdditionalPersonDetails() = AdditionalPersonDetails(
     tagPresenceList = tagPresenceList,
     telephone = telephone,
     title = title,
+    proofOfCitizenshipImage = proofOfCitizenship?.let { gate.decodeUnlabelled(ChipImage.PROOF_OF_CITIZENSHIP, it) },
 )
 
 internal fun DG12File.toAdditionalDocumentDetails(gate: ImageGate) = AdditionalDocumentDetails(
@@ -125,8 +126,8 @@ internal fun BiometricDataBlock.toBiometricEncoding(): BiometricEncoding? = when
 }
 
 /**
- * One of DG12's document images, which ICAO 9303-10 stores with no MIME type,
- * so the format is told from the bytes. The log names its size and format,
+ * DG11's proof of citizenship or one of DG12's document images, which ICAO
+ * 9303-10 stores with no MIME type, so the format is told from the bytes. The log names its size and format,
  * since a panel that shows nothing gives no other sign the chip held one.
  */
 private fun ImageGate.decodeUnlabelled(image: ChipImage, bytes: ByteArray) =

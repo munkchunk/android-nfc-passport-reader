@@ -75,8 +75,9 @@ internal object ImageDecoder {
     }
 
     /**
-     * Decodes an image that arrives with no MIME type - DG12's scans of the
-     * document's front and rear, which ICAO 9303-10 stores as bare bytes - by
+     * Decodes an image that arrives with no MIME type - DG11's proof of
+     * citizenship and DG12's scans of the document's front and rear, which
+     * ICAO 9303-10 stores as bare bytes - by
      * its signature: JPEG 2000, as a JP2 container or a bare codestream, goes
      * to OpenJPEG, which [BitmapFactory] cannot decode; anything else is left
      * to the platform.

@@ -17,6 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * DG11 and DG12 mapping, without a passport that carries them.
@@ -26,6 +28,9 @@ import org.robolectric.RobolectricTestRunner
  * from the bytes - the same parse a chip read goes through - before mapping.
  */
 @RunWith(RobolectricTestRunner::class)
+// Real decoders, so an image that will not decode fails as it would on a phone.
+@Config(sdk = [33])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DataGroupMappersTest {
 
     private fun reparse(file: DG11File) = DG11File(ByteArrayInputStream(file.encoded))
@@ -57,7 +62,7 @@ class DataGroupMappersTest {
             )
         )
 
-        val mapped = dg11.toAdditionalPersonDetails()
+        val mapped = dg11.toAdditionalPersonDetails(ImageGate(emptySet(), decodeUnverified = true))
 
         assertEquals("ERIKSSON<<ANNA<MARIA", mapped.nameOfHolder)
         assertEquals(listOf("ANNA ERIKSSON"), mapped.otherNames)
@@ -110,6 +115,70 @@ class DataGroupMappersTest {
         assertEquals(dg12.tagPresenceList, mapped.tagPresenceList)
         assertTrue(mapped.tagPresenceList!!.isNotEmpty())
     }
+
+    /** A verified proof of citizenship is decoded; the bytes are kept as the chip sent them. */
+    @Test
+    fun dg11_verifiedProofOfCitizenshipIsDecoded() {
+        val proof = png()
+        val dg11 = reparse(dg11With(proof))
+        val gate = ImageGate(setOf(11), decodeUnverified = false)
+
+        val mapped = dg11.toAdditionalPersonDetails(gate)
+
+        val image = mapped.proofOfCitizenshipImage
+        assertNotNull(image)
+        assertEquals(2, image!!.width)
+        assertArrayEquals(proof, mapped.proofOfCitizenship)
+        assertEquals(emptyList<UndecodedImage>(), gate.undecodedImages)
+    }
+
+    /** An unverified one is withheld and reported, but its bytes still reach the app. */
+    @Test
+    fun dg11_unverifiedProofOfCitizenshipIsWithheldAndReported() {
+        val proof = png()
+        val dg11 = reparse(dg11With(proof))
+        val gate = ImageGate(emptySet(), decodeUnverified = false)
+
+        val mapped = dg11.toAdditionalPersonDetails(gate)
+
+        assertNull(mapped.proofOfCitizenshipImage)
+        assertArrayEquals(proof, mapped.proofOfCitizenship)
+        assertEquals("ERIKSSON<<ANNA", mapped.nameOfHolder)
+        assertEquals(
+            listOf(UndecodedImage(ChipImage.PROOF_OF_CITIZENSHIP, UndecodedImage.Reason.UNVERIFIED)),
+            gate.undecodedImages,
+        )
+    }
+
+    @Test
+    fun dg11_proofOfCitizenshipThatWillNotDecodeIsReported() {
+        val dg11 = reparse(dg11With(byteArrayOf(1, 2, 3)))
+        val gate = ImageGate(setOf(11), decodeUnverified = false)
+
+        val mapped = dg11.toAdditionalPersonDetails(gate)
+
+        assertNull(mapped.proofOfCitizenshipImage)
+        assertEquals(
+            listOf(UndecodedImage(ChipImage.PROOF_OF_CITIZENSHIP, UndecodedImage.Reason.DOES_NOT_DECODE)),
+            gate.undecodedImages,
+        )
+    }
+
+    @Test
+    fun dg11_withoutProofOfCitizenshipReportsNothing() {
+        val dg11 = reparse(dg11With(null))
+        val gate = ImageGate(setOf(11), decodeUnverified = false)
+
+        val mapped = dg11.toAdditionalPersonDetails(gate)
+
+        assertNull(mapped.proofOfCitizenshipImage)
+        assertNull(mapped.proofOfCitizenship)
+        assertEquals(emptyList<UndecodedImage>(), gate.undecodedImages)
+    }
+
+    private fun dg11With(proof: ByteArray?) = DG11File(
+        "ERIKSSON<<ANNA", null, null, null as String?, null, null, null, null, null, null, proof, null, null,
+    )
 
     /** Unverified scans are withheld, each reported; the text of DG12 is still mapped. */
     @Test

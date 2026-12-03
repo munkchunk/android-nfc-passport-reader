@@ -96,7 +96,8 @@ adb shell am start -n io.github.munkchunk.passportreader.sample/.demo.DemoResult
 ```
 
 Add `--ez noFace true` to drop the DG2 face, which shows the holder panel
-falling back to the DG5 portrait.
+falling back to the DG5 portrait, or `--ez undecoded true` to leave two images
+undecoded, which shows the Images not shown panel.
 
 ### Mind the personal data
 

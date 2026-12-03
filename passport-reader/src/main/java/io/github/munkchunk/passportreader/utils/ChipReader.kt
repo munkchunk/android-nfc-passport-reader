@@ -242,7 +242,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             portrait = chip.dg5File?.let { PassportNfcUtils.portraitImage(it, gate) }
             signature = chip.dg7File?.let { PassportNfcUtils.signatureImage(it, gate) }
             chip.dg3File?.let { fingerprints = fingerprints(it, gate) }
-            additionalPersonDetails = chip.dg11File?.toAdditionalPersonDetails()
+            additionalPersonDetails = chip.dg11File?.toAdditionalPersonDetails(gate)
             additionalDocumentDetails = chip.dg12File?.toAdditionalDocumentDetails(gate)
             optionalDetails = chip.dg13Bytes
             personsToNotify = chip.personsToNotify

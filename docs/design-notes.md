@@ -151,10 +151,14 @@ than the bundled list.
 lists each with its reason, `UNVERIFIED`, `TOO_LARGE` or `DOES_NOT_DECODE`, so
 an app can tell a chip with no photograph from one whose photograph is not
 shown. A record that is absent is not listed. Each is logged as
-`image-not-decoded` under `BIOMETRIC_FORMAT`, or under `DATA_GROUPS` for DG12.
+`image-not-decoded` under `BIOMETRIC_FORMAT`, or under `DATA_GROUPS` for DG11
+and DG12.
 
-DG11's proof of citizenship is returned as bytes, never decoded here, so
-whatever decodes it is the app's choice.
+**DG11's proof of citizenship also keeps its bytes.** It is decoded like any
+other image, into `proofOfCitizenshipImage`, and the bytes it came from stay in
+`proofOfCitizenship` exactly as the chip sent them, verified or not, for an app
+that wants the encoded file. Decoding them is the app's own choice, outside
+the rule above.
 
 ## Access control
 
