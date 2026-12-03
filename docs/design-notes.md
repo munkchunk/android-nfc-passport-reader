@@ -96,6 +96,66 @@ when the passport comes back: a quick return usually means the hand is still
 moving, and a read restarted then is usually lost again. The sample app leaves
 ReaderMode on and offers Retry instead.
 
+## Sizes the chip declares
+
+**No size from the chip is trusted for an allocation.** A chip states each
+file's length in its first bytes, each image record's length in its header,
+and each picture's dimensions in its own header, and every one of those
+would otherwise decide how much memory the app sets aside.
+
+- **Files are limited to 1 MiB** (`utils/ChipFiles`), about fifty times the
+  face images of the passports tested. JMRTD allocates a buffer of the
+  declared length before the rest of the file arrives, so the length is
+  checked in the very answer JMRTD sizes that buffer by: a READ BINARY
+  sender that checks it is put beneath both of the session's file systems,
+  by reflection, since they are private to `PassportService`. Checking a
+  separate read of the first bytes would not do, since a chip can answer the
+  two differently. `ChipFilesTest` fails if a JMRTD upgrade moves the fields.
+- **A file is read whole, then parsed from memory.** JMRTD allocates each
+  image record by the length the record claims, which can exceed the file.
+  Parsing from memory ends that allocation as soon as the record runs out,
+  instead of holding it while the chip sends the rest; a claim no heap can
+  hold is caught and becomes an `IOException`.
+- **Pictures are limited to 8 Mi pixels** (`utils/ImageDecoder`), checked
+  from the image header before a decoder allocates the bitmap. A 600 dpi
+  scan of a TD3 data page is about 6.1 million.
+
+A file or picture over a limit is treated like one that will not read or
+decode: a required file fails the read, and anything optional is left out
+and logged. A picture over the limit is also listed in `undecodedImages` as
+`TOO_LARGE`.
+
+## Images are decoded only when verified
+
+**A chip's images reach a decoder only when they are the issuer's**: the
+bytes an image is parsed from are the bytes Passive Authentication hashed
+and matched against EF.SOd, and EF.SOd's signature and certificate chain
+both held (`utils/ImageGate`). The bytes themselves are compared, as for
+Chip and Active Authentication's keys, so the rule does not rest on the chip
+answering a second read of a file the same way as the first. Access control is no protection here,
+since whoever brings a forged chip also brings its printed MRZ. A good
+signature alone is not enough either, since a forger can sign with a document
+signer of their own; only the chain ties EF.SOd to an issuing state. JPEG
+2000 goes to OpenJPEG, which is native code, so this keeps a forger's bytes
+out of it.
+
+**Unverified images are an app's choice.** `decodeUnverifiedImages`, on both
+`NfcPassportReader` and `NfcPassportReaderManager`, decodes them anyway, still
+within the size limits. It is off by default. The sample app turns it on,
+because it exists to show what a chip holds and its result screen says what
+failed. The cost of leaving it off is the photograph whenever the chain fails:
+the countries with no trust anchor, and a document signed under a CSCA newer
+than the bundled list.
+
+**An image not decoded is reported, not just missing.** `undecodedImages`
+lists each with its reason, `UNVERIFIED`, `TOO_LARGE` or `DOES_NOT_DECODE`, so
+an app can tell a chip with no photograph from one whose photograph is not
+shown. A record that is absent is not listed. Each is logged as
+`image-not-decoded` under `BIOMETRIC_FORMAT`, or under `DATA_GROUPS` for DG12.
+
+DG11's proof of citizenship is returned as bytes, never decoded here, so
+whatever decodes it is the app's choice.
+
 ## Access control
 
 **A wrong MRZ is inferred from status words, and BAC and PACE read them

@@ -47,7 +47,11 @@ class PassportReaderViewModel(application: Application) : AndroidViewModel(appli
         timingConfig = NfcTimingPresets.DEFAULT.copy(
             awaitTagTimeoutMs = Long.MAX_VALUE,
             readerModeReassertDelaysMs = NfcTimingPresets.DEFAULT.readerModeReassertDelaysMs + STILL_WAITING_MS
-        )
+        ),
+        // The app shows what a chip holds whatever its verification says, and
+        // the result screen says what failed, so it asks for unverified images
+        // too. An app that acts on the result should leave this off.
+        decodeUnverifiedImages = true,
     )
 
     private val mrzStore = MrzStore(application)

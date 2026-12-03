@@ -113,6 +113,25 @@ resources entirely and switch on the exception type. `technicalDetails` stays a
 String on purpose: status words and PACE steps are diagnostics, not copy, and
 are easier to search for untranslated.
 
+### Images
+
+The chip's images (face, portrait, signature, fingerprints and document
+scans) are decoded only when they are shown to be the issuer's: the bytes
+they come from are the bytes whose hash matches EF.SOd, and EF.SOd's signature
+and certificate chain hold.
+Any image left undecoded is listed in `Passport.undecodedImages` with its
+reason (`UNVERIFIED`, `TOO_LARGE` or `DOES_NOT_DECODE`), so an app can tell a
+chip with no photograph from one whose photograph is not shown.
+
+An app that must show a chip's images whatever its verification, such as a
+diagnostic tool, can ask for unverified images too:
+
+```kotlin
+NfcPassportReaderManager(context, decodeUnverifiedImages = true)
+```
+
+The sample app does this. An app that acts on the result should not.
+
 ### Timing
 
 Real-world reads live or die on RF timing, so it is configurable:

@@ -6,7 +6,6 @@ import io.github.munkchunk.passportreader.verification.PassiveAuthentication
 import io.github.munkchunk.passportreader.verification.SignedKeyBinding
 
 import net.sf.scuba.smartcards.CardServiceException
-import net.sf.scuba.smartcards.CardFileInputStream
 import net.sf.scuba.smartcards.ISO7816
 import io.github.munkchunk.passportreader.model.error.AccessControlException
 import io.github.munkchunk.passportreader.model.error.AccessProtocol
@@ -28,7 +27,6 @@ import java.io.InputStream
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.ArrayList
-import java.util.TreeMap
 
 import org.jmrtd.BACKey
 import org.jmrtd.PACEKeySpec
@@ -125,6 +123,22 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      */
     private var chipAuthenticationDg14: ByteArray? = null
 
+    /**
+     * Each image group's bytes exactly as read and parsed: DG2, DG3, DG5, DG7
+     * and DG12. [verifySecurity] holds them to the bytes Passive
+     * Authentication hashed, so an image is decoded only from the issuer's
+     * bytes, whatever the chip answers to a second read.
+     */
+    private val imageGroupBytes = mutableMapOf<Int, ByteArray>()
+
+    /**
+     * The image groups whose bytes, as read, are the ones Passive
+     * Authentication hashed and matched under a signed and chained EF.SOd;
+     * set by [verifySecurity]. Only their images are decoded by default.
+     */
+    var verifiedImageGroups: Set<Int> = emptySet()
+        private set
+
     // What EF.CardAccess offered and what the session used, which [verifySecurity]
     // holds against DG14 once DG14 is known to be signed: EF.CardAccess is not.
     private var paceOffered: List<PACEInfo> = emptyList()
@@ -175,7 +189,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         dg15File = readDg15(DG15 in listed, maxBlockSize)
 
         onStage(ReadStage.ReadingPhoto)
-        dg2File = readFile(PassportService.EF_DG2, "EF.DG2", maxBlockSize) { DG2File(it) }
+        dg2File = readFile(PassportService.EF_DG2, "EF.DG2", maxBlockSize, parse = keepingBytes(2) { DG2File(it) })
 
         // DG5 (portrait), DG7 (signature), DG11, DG12, DG13 and DG16 need no access beyond
         // BAC or PACE, and are read only when EF.SOd lists them, so a group the
@@ -189,22 +203,22 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         // never; PassiveAuthentication skips their hashes on the same condition.
         dg3File = if (verificationState.eac?.verdict == CheckVerdict.SUCCEEDED) {
             readOptionalDataGroup(3, listed) {
-                readFile(PassportService.EF_DG3, "EF.DG3", maxBlockSize) { DG3File(it) }
+                readFile(PassportService.EF_DG3, "EF.DG3", maxBlockSize, parse = keepingBytes(3) { DG3File(it) })
             }
         } else {
             null
         }
         dg5File = readOptionalDataGroup(5, listed) {
-            readFile(PassportService.EF_DG5, "EF.DG5", maxBlockSize) { DG5File(it) }
+            readFile(PassportService.EF_DG5, "EF.DG5", maxBlockSize, parse = keepingBytes(5) { DG5File(it) })
         }
         dg7File = readOptionalDataGroup(7, listed) {
-            readFile(PassportService.EF_DG7, "EF.DG7", maxBlockSize) { DG7File(it) }
+            readFile(PassportService.EF_DG7, "EF.DG7", maxBlockSize, parse = keepingBytes(7) { DG7File(it) })
         }
         dg11File = readOptionalDataGroup(11, listed) {
             readFile(PassportService.EF_DG11, "EF.DG11", maxBlockSize) { DG11File(it) }
         }
         dg12File = readOptionalDataGroup(12, listed) {
-            readFile(PassportService.EF_DG12, "EF.DG12", maxBlockSize) { DG12File(it) }
+            readFile(PassportService.EF_DG12, "EF.DG12", maxBlockSize, parse = keepingBytes(12) { DG12File(it) })
         }
         dg13Bytes = readOptionalDataGroup(DG13, listed) {
             readRawFile(PassportService.EF_DG13, "EF.DG13", maxBlockSize)
@@ -314,9 +328,8 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         val terminalAuthenticated = verificationState.eac?.verdict == CheckVerdict.SUCCEEDED
         val passive = PassiveAuthentication(trustStore)
             .verify(securityObjectBytes, source, terminalAuthenticated)
-        verificationState.ds = passive.ds
-        verificationState.setCs(passive.cs.verdict, passive.cs.reason, passive.chain)
-        verificationState.setHt(passive.ht.verdict, passive.ht.reason, TreeMap(passive.hashes))
+        verificationState.recordPassive(passive)
+        verifiedImageGroups = ImageGate.verifiedGroups(passive, imageGroupBytes)
         if (passive.ds.verdict == CheckVerdict.SUCCEEDED && passive.cs.verdict == CheckVerdict.SUCCEEDED) {
             passive.hashes[DG14]?.verifiedContent?.let(::checkCardAccess)
         }
@@ -419,8 +432,9 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     private fun paceInfosFromCardAccess(ps: PassportService, maxBlockSize: Int): List<PACEInfo> {
         NfcLog.i(TAG, "EF.CardAccess: reading for PACE parameters")
         return try {
-            val securityInfos =
-                CardAccessFile(ps.getInputStream(PassportService.EF_CARD_ACCESS, maxBlockSize)).securityInfos
+            val securityInfos = ChipFiles.read(ps, PassportService.EF_CARD_ACCESS, maxBlockSize, "EF.CardAccess") {
+                CardAccessFile(it)
+            }.securityInfos
             securityInfos.filterIsInstance<PACEInfo>().also { paceInfos ->
                 NfcLog.d(PACE, "EF.CardAccess: ${paceInfos.size} variant(s) among ${securityInfos.size} SecurityInfos")
                 paceInfos.forEachIndexed { index, info ->
@@ -736,6 +750,16 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         }
     }
 
+    /**
+     * [parse], keeping the bytes it parsed under data group [group] once it
+     * succeeds: an image group's bytes, for [verifySecurity] to hold to the
+     * bytes Passive Authentication hashed.
+     */
+    private fun <T> keepingBytes(group: Int, parse: (InputStream) -> T): (InputStream) -> T = { input ->
+        val bytes = input.readBytes()
+        parse(ByteArrayInputStream(bytes)).also { imageGroupBytes[group] = bytes }
+    }
+
     /** A file's bytes exactly as the chip stores them, for a group JMRTD does not parse. */
     @Throws(CardServiceException::class, IOException::class)
     private fun readRawFile(fid: Short, label: String, maxBlockSize: Int, ps: PassportService = service): ByteArray =
@@ -767,12 +791,11 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     ): T {
         NfcLog.d(TAG, "$name: reading (file %04X)".format(fid.toInt() and 0xFFFF))
         val startedAt = System.currentTimeMillis()
-        var input: CardFileInputStream? = null
         try {
-            input = ps.getInputStream(fid, maxBlockSize)
-            val parsed = parse(input)
+            val bytes = ChipFiles.bytes(ps, fid, maxBlockSize, name)
             val elapsed = System.currentTimeMillis() - startedAt
-            val size = input.length
+            val parsed = ChipFiles.parse(bytes, name, parse)
+            val size = bytes.size
             val rate = if (size > 0 && elapsed > 0) ", ${size * MS_PER_SECOND / elapsed} B/s" else ""
             NfcLog.i("NFC_PERF", "$name: $size bytes in ${elapsed}ms at block size $maxBlockSize$rate")
             return parsed
@@ -787,9 +810,6 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             // Deliberately broad: logged with the file's name, then rethrown unchanged.
             NfcLog.w(TAG, "$name: ${e.javaClass.simpleName} while reading", e)
             throw e
-        } finally {
-            // A stream that will not close has nothing more to give; the read already stands or fell.
-            runCatching { input?.close() }
         }
     }
 

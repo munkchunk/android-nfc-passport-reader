@@ -31,6 +31,11 @@ The screen shows what the chip holds and what could be verified about it.
 This project is for people who want to see what a passport chip actually
 contains, so it shows everything the library returns rather than a summary.
 
+For the same reason the app sets `decodeUnverifiedImages`, so a chip's images
+are shown whether or not they verify; the verification panel says what
+failed. It does not list `Passport.undecodedImages`, so an image too large or
+corrupt to decode is simply absent.
+
 ### Layout
 
 The DG2 photograph sits beside the identity fields, arranged like the printed

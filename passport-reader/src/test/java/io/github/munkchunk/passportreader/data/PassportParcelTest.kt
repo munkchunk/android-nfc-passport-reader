@@ -10,6 +10,8 @@ import io.github.munkchunk.passportreader.model.HairColour
 import io.github.munkchunk.passportreader.model.QualityScore
 import io.github.munkchunk.passportreader.model.CertificateDetails
 import io.github.munkchunk.passportreader.model.CertificateRole
+import io.github.munkchunk.passportreader.model.ChipImage
+import io.github.munkchunk.passportreader.model.UndecodedImage
 import io.github.munkchunk.passportreader.model.CheckResult
 import io.github.munkchunk.passportreader.model.CheckVerdict
 import io.github.munkchunk.passportreader.model.DocumentFeatures
@@ -100,6 +102,10 @@ class PassportParcelTest {
                 hashes = listOf(DataGroupHash(1, "aa", "aa", true), DataGroupHash(3, "bb", null, false)),
                 chainCertificates = chain,
             )
+            undecodedImages = listOf(
+                UndecodedImage(ChipImage.PORTRAIT, UndecodedImage.Reason.UNVERIFIED),
+                UndecodedImage(ChipImage.DOCUMENT_REAR, UndecodedImage.Reason.TOO_LARGE),
+            )
         }
 
         val copy = roundTrip(original)
@@ -127,6 +133,7 @@ class PassportParcelTest {
         assertEquals(listOf(true, false), copy.verificationReport!!.hashes!!.map { it.compared })
         assertEquals(original.verificationReport, copy.verificationReport)
         assertEquals(emptyList<Bitmap>(), copy.fingerprints)
+        assertEquals(original.undecodedImages, copy.undecodedImages)
     }
 
     /** Both encodings' shapes: 39794's converted fields and 19794's raw ones. */

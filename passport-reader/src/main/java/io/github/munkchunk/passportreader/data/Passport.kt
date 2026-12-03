@@ -6,6 +6,7 @@ import io.github.munkchunk.passportreader.model.BiometricEncoding
 import io.github.munkchunk.passportreader.model.CertificateDetails
 import io.github.munkchunk.passportreader.model.DocumentFeatures
 import io.github.munkchunk.passportreader.model.FaceDetails
+import io.github.munkchunk.passportreader.model.UndecodedImage
 import io.github.munkchunk.passportreader.model.VerificationReport
 import kotlinx.parcelize.Parcelize
 
@@ -71,4 +72,38 @@ class Passport(
      */
     var chainCertificates: List<CertificateDetails>? = null,
     var verificationReport: VerificationReport? = null,
-) : Parcelable
+    /**
+     * Each image the chip holds that was not decoded, and why: not shown to
+     * be the issuer's, too large, or undecodable. An image listed here is
+     * null (or missing from [fingerprints]) in its field above, so an app can
+     * tell a chip with no photograph from one whose photograph is not shown.
+     */
+    var undecodedImages: List<UndecodedImage> = emptyList(),
+) : Parcelable {
+
+    /** 0.1.4's constructor, kept so code compiled against it still links. */
+    @Deprecated("Kept for binary compatibility", level = DeprecationLevel.HIDDEN)
+    constructor(
+        sodBytes: ByteArray? = null,
+        face: Bitmap? = null,
+        faceEncoding: BiometricEncoding? = null,
+        faceDetails: List<FaceDetails> = emptyList(),
+        portrait: Bitmap? = null,
+        signature: Bitmap? = null,
+        fingerprints: List<Bitmap>? = emptyList(),
+        personDetails: PersonDetails? = null,
+        additionalPersonDetails: AdditionalPersonDetails? = null,
+        additionalDocumentDetails: AdditionalDocumentDetails? = null,
+        optionalDetails: ByteArray? = null,
+        personsToNotify: List<PersonToNotify>? = null,
+        features: DocumentFeatures? = DocumentFeatures(),
+        mrz: MrzData? = null,
+        documentSigner: CertificateDetails? = null,
+        chainCertificates: List<CertificateDetails>? = null,
+        verificationReport: VerificationReport? = null,
+    ) : this(
+        sodBytes, face, faceEncoding, faceDetails, portrait, signature, fingerprints, personDetails,
+        additionalPersonDetails, additionalDocumentDetails, optionalDetails, personsToNotify, features, mrz,
+        documentSigner, chainCertificates, verificationReport, undecodedImages = emptyList(),
+    )
+}

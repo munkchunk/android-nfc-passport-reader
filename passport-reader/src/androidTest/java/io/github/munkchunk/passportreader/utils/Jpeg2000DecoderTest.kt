@@ -4,9 +4,11 @@ import android.graphics.Bitmap
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.io.IOException
 import kotlin.math.abs
 
 /**
@@ -47,6 +49,26 @@ class Jpeg2000DecoderTest {
         val jp2 = asset("dg2-sample-high.jp2")
         val codestream = jp2.copyOfRange(codestreamOffset(jp2), jp2.size)
         check("codestream", ImageDecoder.decodeUnlabelled(codestream), maxError = 8)
+    }
+
+    /**
+     * A codestream whose SIZ marker (ISO/IEC 15444-1 A.5.1) claims 20000 x
+     * 20000 pixels, image and tile alike, is refused from its header: OpenJPEG
+     * never allocates the picture.
+     */
+    @Test
+    fun refusesCodestreamClaimingTooManyPixels() {
+        val jp2 = asset("dg2-sample-high.jp2")
+        val codestream = jp2.copyOfRange(codestreamOffset(jp2), jp2.size)
+        // SOC (2 bytes), SIZ marker (2), Lsiz (2), Rsiz (2), then Xsiz, Ysiz,
+        // XOsiz, YOsiz, XTsiz, YTsiz as 32-bit values.
+        for (field in listOf(0, 1, 4, 5)) codestream.putInt(SIZ_FIELDS + 4 * field, HUGE)
+        val error = assertThrows(IOException::class.java) { ImageDecoder.decodeUnlabelled(codestream) }
+        assertEquals("Image is ${HUGE}x$HUGE, over the decoding limit", error.message)
+    }
+
+    private fun ByteArray.putInt(at: Int, value: Int) {
+        for (i in 0 until 4) this[at + i] = (value ushr (24 - 8 * i)).toByte()
     }
 
     private fun asset(name: String): ByteArray =
@@ -115,5 +137,9 @@ class Jpeg2000DecoderTest {
     private companion object {
         const val WIDTH = 240
         const val HEIGHT = 320
+
+        /** Where SIZ's Xsiz starts in a codestream: after SOC, the SIZ marker, Lsiz and Rsiz. */
+        const val SIZ_FIELDS = 8
+        const val HUGE = 20_000
     }
 }
