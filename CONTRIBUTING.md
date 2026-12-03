@@ -120,8 +120,8 @@ adb logcat -s PassportNFC PassiveAuthentication ActiveAuthentication PACE_PROBE 
 | `PACE_PROBE` | Whether the chip answered the EF.CardAccess probe, and how |
 | `PACE` | Which PACE variants were tried, and how each ended |
 | `CHIP_AUTH` | How the chip proved it is genuine |
-| `DATA_GROUPS` | Which optional data groups were present, read, or failed |
-| `BIOMETRIC_FORMAT` | How the face and fingerprints were encoded, and whether they decoded |
+| `DATA_GROUPS` | Which optional data groups were present, read, or failed, and any DG12 image not decoded |
+| `BIOMETRIC_FORMAT` | How the face and fingerprints were encoded, and any image not decoded, with the reason |
 
 Open an issue with:
 
