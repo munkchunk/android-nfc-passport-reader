@@ -79,6 +79,20 @@ is not pushed down by data most documents lack.
 - DG16 shows one block per person; an entry with none of its four fields is
   left out.
 
+The whole screen, below the holder and verification panels the
+[README](../README.md) shows, on the debug build's demo screen (see
+[testing.md](testing.md#the-demo-screen)). Every data group is present, which
+no real passport is likely to manage:
+
+<p align="center">
+  <img src="images/result-certificates.png" width="24%" alt="Biometric data of the face, the document signer certificate and the certificate chain">
+  <img src="images/result-dg5-dg11.png" width="24%" alt="The DG5 portrait, the DG7 signature and the start of DG11's personal details">
+  <img src="images/result-dg11-dg12.png" width="24%" alt="The rest of DG11, with the proof of citizenship image, and DG12's document details">
+  <img src="images/result-dg12-dg16.png" width="24%" alt="DG12's images of the document, DG13's bytes in hex and the persons to notify in DG16">
+</p>
+
+<p align="center"><sub>Dark mode, on the ICAO 9303 specimen; every value is invented.</sub></p>
+
 **Every field value uses one typeface.** Monospace is kept for raw technical
 strings only: the MRZ lines, certificate rows and the DG tags. Mixing
 monospaced numbers and dates with proportional names reads as inconsistent
