@@ -117,17 +117,16 @@ class CscaCertificatesTest {
 
     @Test
     fun `the bundled master list loads as the device reports it`() {
-        // The figures the device logs (527 anchors, 81 links); they must not
-        // move unless
-        // the bundles are refreshed. The one root of 528 left out is the UK's
-        // "Domestic Use Only Country Signing Authority"; the bundle has no
-        // duplicates.
+        // The figures the device logs (538 anchors, 82 links); they must not
+        // move unless the bundles are refreshed. The one root of 539 left out
+        // is the UK's "Domestic Use Only Country Signing Authority"; the
+        // bundle has no duplicates.
         val roots = CscaCertificates.fromPem(File(ASSETS, "trust-anchors.pem").readText())
         val links = CscaCertificates.fromPem(File(ASSETS, "link-certificates.pem").readText())
-        assertEquals(528, roots.size)
-        assertEquals(81, links.size)
+        assertEquals(539, roots.size)
+        assertEquals(82, links.size)
         val store = CscaTrustStore()
-        assertEquals(527 to 81, CscaCertificates.addBundles(store, roots, links))
+        assertEquals(538 to 82, CscaCertificates.addBundles(store, roots, links))
         assertTrue(store.anchors.all { it.trustedCert.subjectX500Principal == it.trustedCert.issuerX500Principal })
     }
 
