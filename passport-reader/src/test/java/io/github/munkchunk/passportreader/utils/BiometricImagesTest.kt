@@ -201,7 +201,7 @@ class BiometricImagesTest {
     }
 
     @Test
-    fun iso39794_fingerprintMimeTypesAreResolvedFromTheFormat() {
+    fun iso39794_fingerprintMimeTypesFollowTheFormat() {
         val expected = mapOf(
             FingerImageRepresentationBlock.ImageDataFormatCode.WSQ to "image/x-wsq",
             FingerImageRepresentationBlock.ImageDataFormatCode.JPEG2000_LOSSY to "image/jp2",
@@ -211,20 +211,8 @@ class BiometricImagesTest {
         )
         val dg3 = iso39794Dg3(*expected.keys.map { finger(it, byteArrayOf(0)) }.toTypedArray())
 
-        val resolved = with(PassportNfcUtils) { parsedFingers(dg3).map { it.imageDataFormat to it.resolvedMimeType() } }
+        val resolved = parsedFingers(dg3).map { it.imageDataFormat to it.mimeType }
 
         assertEquals(expected.toList(), resolved)
-    }
-
-    /**
-     * Canary for the JMRTD 0.8.8 bug `resolvedMimeType` works around. When
-     * this fails, JMRTD supplies fingerprint MIME types itself: check they
-     * match the strings above, then delete the workaround and this test.
-     */
-    @Test
-    fun jmrtdStillOmitsFingerprintMimeTypes() {
-        val dg3 = iso39794Dg3(finger(FingerImageRepresentationBlock.ImageDataFormatCode.WSQ, byteArrayOf(0)))
-
-        assertNull(parsedFingers(dg3).single().mimeType)
     }
 }

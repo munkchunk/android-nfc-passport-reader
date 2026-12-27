@@ -19,9 +19,9 @@ import java.io.IOException
 
 /**
  * A chip declares each file's length in its first bytes, and JMRTD allocates
- * a buffer of that length before any of the file arrives. A length no heap
- * can hold must fail the read as an IOException, not crash the host app with
- * an OutOfMemoryError.
+ * a buffer of that length before any of the file arrives. A length over the
+ * library's limit must fail the read as an IOException before that, and one
+ * no heap can hold must never crash the host app with an OutOfMemoryError.
  */
 class ChipFilesTest {
 
@@ -75,16 +75,17 @@ class ChipFilesTest {
     private fun service(file: ByteArray) = PassportService(FakeChip(file), 256, 223, 223, false, false)
 
     @Test
-    fun `JMRTD allocates the declared length before reading`() {
-        // The canary for why ChipFiles exists: if JMRTD stops allocating up
-        // front, this fails and the guard can be reconsidered.
-        assertThrows(OutOfMemoryError::class.java) {
-            service(HUGE_DG2).getInputStream(PassportService.EF_DG2, 223)
-        }
+    fun `JMRTD alone opens a file over the limit`() {
+        // The canary for why ChipFiles exists: JMRTD refuses only what its
+        // READ BINARY cannot reach, 16 MiB, and allocates anything less up
+        // front. If its limit falls to ours, the sender can be reconsidered.
+        val file = DG2_TAG + lengthOf(ChipFiles.MAX_FILE_BYTES + 1) + ByteArray(64)
+        val input = service(file).getInputStream(PassportService.EF_DG2, 223)
+        assertTrue(input.length > ChipFiles.MAX_FILE_BYTES)
     }
 
     @Test
-    fun `a declared length no heap can hold is an IOException`() {
+    fun `a declared length of two gigabytes is an IOException`() {
         assertThrows(IOException::class.java) {
             ChipFiles.read(service(HUGE_DG2), PassportService.EF_DG2, 223, "EF.DG2") { it.read() }
         }
@@ -92,11 +93,11 @@ class ChipFilesTest {
 
     /**
      * The same, one level down: a DG2 of ordinary length whose face record
-     * claims about two gigabytes. JMRTD allocates the record's image while
+     * claims about two gigabytes. JMRTD reads the record's image while
      * parsing DG2, inside the read.
      */
     @Test
-    fun `a face record claiming a length no heap can hold is an IOException`() {
+    fun `a face record claiming two gigabytes is an IOException`() {
         assertThrows(IOException::class.java) {
             ChipFiles.read(service(dg2WithHugeFaceRecord()), PassportService.EF_DG2, 223, "EF.DG2") { DG2File(it) }
         }

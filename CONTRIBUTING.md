@@ -73,7 +73,7 @@ These are the rules a change is most likely to break.
   `implementation` dependencies because none of their types escapes. Convert
   in `mapping/`. The one exception is kotlinx-coroutines' `StateFlow`.
 - **Write it rather than copy it in.** JMRTD is a linked dependency, and this
-  repository contains none of its source. JMRTD 0.8.8 is the protocol layer
+  repository contains none of its source. JMRTD 0.8.11 is the protocol layer
   only; if you need something above that, write it here.
 - **Log through `NfcLog`, never `printStackTrace()`.** Personal data (MRZ
   fields, names, document numbers) goes only through `NfcLog.personal { }`,

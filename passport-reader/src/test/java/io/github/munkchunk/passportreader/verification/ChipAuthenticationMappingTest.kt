@@ -197,8 +197,7 @@ class ChipAuthenticationMappingTest {
      * The example's ChipAuthenticationPublicKeyInfo exactly as ICAO 9303-11
      * Appendix I encodes it, with the curve as BSI standardized domain
      * parameter 13 rather than an X.509 one, through the same parsing as a
-     * chip's EF.CardSecurity. JMRTD 0.8.8 returns no key for this encoding,
-     * which is why CardSecurityKeys decodes it.
+     * chip's EF.CardSecurity.
      */
     @Test
     fun `the ICAO example's encoded key verifies through EF_CardSecurity`() {

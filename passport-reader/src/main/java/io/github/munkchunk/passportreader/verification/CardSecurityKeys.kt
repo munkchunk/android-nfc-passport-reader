@@ -19,8 +19,8 @@ import org.bouncycastle.jce.spec.ECPublicKeySpec
  *
  * A chip may name the key's curve the X.509 way, or as a BSI standardized
  * domain parameter ID - an INTEGER under id-standardizedDomainParameters -
- * which is how ICAO's own PACE-CAM worked example does it. JMRTD 0.8.8 cannot
- * decode the second form and returns no key, so both are decoded here.
+ * which is how ICAO's own PACE-CAM worked example does it. Both are decoded
+ * here, with BouncyCastle, as everything that judges a signed file is.
  */
 internal object CardSecurityKeys {
 

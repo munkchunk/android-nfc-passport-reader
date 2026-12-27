@@ -19,8 +19,8 @@ The chip protocol layer comes from three LGPL libraries:
 
 | Dependency | Licence (as declared in its POM) | Scope |
 |---|---|---|
-| `org.jmrtd:jmrtd` | GNU Lesser General Public License | implementation |
-| `net.sf.scuba:scuba-sc-android` | GNU Lesser General Public License | implementation |
+| `org.jmrtd:jmrtd` | LGPL 3.0 or later | implementation |
+| `net.sf.scuba:scuba-sc-android` | LGPL 3.0 or later | implementation |
 | `org.ejbca.cvc:cert-cvc` | LGPL 2.1 | implementation |
 
 **This repository only links against them.** All three are `implementation`
@@ -43,6 +43,7 @@ fails if an `org.jmrtd` package appears in the source tree.
 anyone distributes on top of this library, not to this repository:
 
 - The LGPL notices must be preserved and the licence made available.
+  JMRTD and SCUBA are under version 3 or later, cert-cvc under 2.1.
 - Whoever receives the combined work must be able to relink it against a
   modified JMRTD. On Android, with everything merged into DEX, this is the
   genuinely awkward clause -- more so than publishing source, which is
@@ -145,8 +146,8 @@ Verified against the `<licenses>` block of each resolved POM, or an ancestor's.
 
 | Dependency | Licence |
 |---|---|
-| `org.jmrtd:jmrtd` | GNU Lesser General Public License |
-| `net.sf.scuba:scuba-sc-android` | GNU Lesser General Public License |
+| `org.jmrtd:jmrtd` | LGPL 3.0 or later |
+| `net.sf.scuba:scuba-sc-android` | LGPL 3.0 or later |
 | `org.ejbca.cvc:cert-cvc` | LGPL 2.1 |
 | `io.github.michaldvorak-gemalto:jp2-android` | BSD 2-Clause |
 | `org.bouncycastle:bcprov-jdk18on` | Bouncy Castle Licence (MIT-style) |

@@ -163,7 +163,7 @@ internal class DocumentSignature(
      * The signing-time attribute (RFC 5652 §11.3), which ICAO 9303-10 allows
      * but does not require; null when absent. Only called once the signature
      * has verified, so the value is already known to be a Time: BouncyCastle
-     * 1.86 rejects a UTCTime whose digits do not parse when it decodes the
+     * 1.87 rejects a UTCTime whose digits do not parse when it decodes the
      * file, and `verify` throws on a value of any other type, failing the
      * signature.
      */

@@ -125,7 +125,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             isoDep.isExtendedLengthApduSupported &&
             isoDep.maxTransceiveLength >= PassportNFC.EXTENDED_BLOCK_SIZE
         val secureMessagingLength = if (useExtendedApdu) {
-            PassportService.EXTENDED_MAX_TRANCEIVE_LENGTH
+            PassportService.EXTENDED_MAX_TRANSCEIVE_LENGTH
         } else {
             PassportNFC.MAX_TRANSCEIVE_LENGTH_FOR_SECURE_MESSAGING
         }
