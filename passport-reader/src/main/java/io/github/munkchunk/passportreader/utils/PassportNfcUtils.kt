@@ -70,17 +70,16 @@ internal object PassportNfcUtils {
      */
     fun faceImage(dg2File: DG2File, gate: ImageGate): Bitmap? =
         faceImages(dg2File).firstOrNull()?.let { face ->
-            val mimeType = face.mimeType
-            gate.decode(ChipImage.FACE, "encoding=${faceEncoding(dg2File)} $mimeType") {
-                ImageDecoder.decode(face, mimeType)
+            gate.decode(ChipImage.FACE, "encoding=${faceEncoding(dg2File)}, labelled ${face.mimeType}") {
+                ImageDecoder.decodeBySignature(ImageDecoder.bytes(face))
             }
         }
 
     /** The first displayed portrait in DG5, decoded through [gate]; null when there is none or it was not decoded. */
     fun portraitImage(dg5File: DG5File, gate: ImageGate): Bitmap? =
         dg5File.images.firstOrNull()?.let { portrait ->
-            gate.decode(ChipImage.PORTRAIT, portrait.mimeType ?: "no MIME type") {
-                ImageDecoder.decode(portrait, portrait.mimeType)
+            gate.decode(ChipImage.PORTRAIT, "${portrait.imageLength} bytes") {
+                ImageDecoder.decodeBySignature(ImageDecoder.bytes(portrait))
             }
         }
 
@@ -90,8 +89,8 @@ internal object PassportNfcUtils {
      */
     fun signatureImage(dg7File: DG7File, gate: ImageGate): Bitmap? =
         dg7File.images.firstOrNull()?.let { signature ->
-            gate.decode(ChipImage.SIGNATURE, signature.mimeType ?: "no MIME type") {
-                ImageDecoder.decode(signature, signature.mimeType)
+            gate.decode(ChipImage.SIGNATURE, "${signature.imageLength} bytes") {
+                ImageDecoder.decodeBySignature(ImageDecoder.bytes(signature))
             }
         }
 

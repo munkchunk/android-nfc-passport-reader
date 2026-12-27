@@ -10,10 +10,18 @@ import java.io.DataInputStream
 import java.io.IOException
 
 /**
- * Turns the images a chip holds - faces, portraits, signatures, fingerprints -
- * into bitmaps, by the MIME type the record gives: JPEG 2000, WSQ, and
- * whatever Android decodes natively (JPEG, PNG). A type nothing here decodes,
- * such as PGM, fails as an IOException.
+ * Turns the images a chip holds into bitmaps.
+ *
+ * A picture - face, portrait, signature, document scan - is JPEG or JPEG 2000,
+ * the only formats ICAO 9303-10 stores one in, and its first bytes say which
+ * ([decodeBySignature]). A record's label is not used: DG5, DG7, DG11 and DG12
+ * have none, and one in DG2 that is wrong should not cost the face. Anything
+ * else is refused before a decoder sees it, so a hostile chip has two formats
+ * to aim at rather than every one Android reads.
+ *
+ * A fingerprint (DG3) may also be WSQ or PNG, and is decoded by the MIME type
+ * its record gives ([decode]). A type nothing here decodes, such as PGM, fails
+ * as an IOException.
  *
  * A picture's dimensions come from the chip, so they are read from its header
  * and held to [MAX_PIXELS] before a decoder allocates the bitmap. Anything
@@ -24,18 +32,19 @@ import java.io.IOException
  */
 internal object ImageDecoder {
 
+    /** Exactly [ImageInfo.getImageLength] bytes of [image]; an IOException when it holds fewer. */
+    fun bytes(image: ImageInfo): ByteArray =
+        ByteArray(image.imageLength).also { DataInputStream(image.imageInputStream).readFully(it) }
+
     /**
-     * Reads exactly [ImageInfo.getImageLength] bytes of [image] and decodes
-     * them as [mimeType].
+     * Decodes the bytes of [image] as [mimeType]; for fingerprints only.
      *
      * @throws IOException when there is no MIME type, the image is short or
      *   too large, or it does not decode.
      */
     fun decode(image: ImageInfo, mimeType: String?): Bitmap {
         if (mimeType == null) throw IOException("Image has no MIME type")
-        val bytes = ByteArray(image.imageLength)
-        DataInputStream(image.imageInputStream).readFully(bytes)
-        return decode(bytes, mimeType)
+        return decode(bytes(image), mimeType)
     }
 
     /** Decodes [bytes] as [mimeType]; see [decode]. */
@@ -75,21 +84,23 @@ internal object ImageDecoder {
     }
 
     /**
-     * Decodes an image that arrives with no MIME type - DG11's proof of
-     * citizenship and DG12's scans of the document's front and rear, which
-     * ICAO 9303-10 stores as bare bytes - by
-     * its signature: JPEG 2000, as a JP2 container or a bare codestream, goes
-     * to OpenJPEG, which [BitmapFactory] cannot decode; anything else is left
-     * to the platform.
+     * Decodes a picture by its signature: JPEG 2000, as a JP2 container or a
+     * bare codestream, goes to OpenJPEG, which [BitmapFactory] cannot decode,
+     * and JPEG to the platform.
      *
-     * @throws IOException when it does not decode.
+     * @throws IOException when it is neither, is too large, or does not decode.
      */
-    fun decodeUnlabelled(bytes: ByteArray): Bitmap = decode(bytes, sniffedMimeType(bytes))
+    fun decodeBySignature(bytes: ByteArray): Bitmap = when (sniffedMimeType(bytes)) {
+        JPEG_2000 -> jpeg2000(bytes)
+        JPEG -> platform(bytes, JPEG)
+        else -> throw IOException("Image is neither JPEG nor JPEG 2000")
+    }
 
-    /** [JPEG_2000] when [bytes] start with a JP2 or J2K signature; otherwise a type the platform decodes. */
-    internal fun sniffedMimeType(bytes: ByteArray): String = when {
+    /** [JPEG_2000] or [JPEG], as the first of [bytes] show; null when they show neither. */
+    internal fun sniffedMimeType(bytes: ByteArray): String? = when {
         bytes.startsWith(JP2_SIGNATURE) || bytes.startsWith(J2K_SIGNATURE) -> JPEG_2000
-        else -> PLATFORM
+        bytes.startsWith(JPEG_SIGNATURE) -> JPEG
+        else -> null
     }
 
     private fun ByteArray.startsWith(prefix: ByteArray): Boolean =
@@ -129,8 +140,11 @@ internal object ImageDecoder {
     private const val JPEG_2000_ALTERNATIVE = "image/jpeg2000"
     private const val WSQ = "image/x-wsq"
 
-    /** Not a real MIME type: whatever [BitmapFactory] recognises, which needs none. */
-    private const val PLATFORM = "application/octet-stream"
+    private const val JPEG = "image/jpeg"
+
+    /** A JPEG's SOI marker and the start of the next, ISO/IEC 10918-1 Annex B. */
+    @Suppress("MagicNumber") // the marker bytes are the spec
+    private val JPEG_SIGNATURE = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte())
 
     /** The JP2 signature box, ISO/IEC 15444-1 Annex I.5.1. */
     @Suppress("MagicNumber") // the signature bytes are the spec

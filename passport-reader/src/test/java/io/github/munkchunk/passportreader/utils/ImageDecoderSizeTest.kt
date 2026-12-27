@@ -9,9 +9,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import java.io.ByteArrayOutputStream
-import java.io.DataOutputStream
-import java.util.zip.CRC32
-import java.util.zip.DeflaterOutputStream
+import java.io.IOException
 
 /**
  * An image's header states its size, and a decoder allocates the bitmap from
@@ -25,56 +23,48 @@ import java.util.zip.DeflaterOutputStream
 class ImageDecoderSizeTest {
 
     @Test
-    fun `a PNG whose header claims too many pixels is refused`() {
+    fun `a JPEG whose header claims too many pixels is refused`() {
         val error = assertThrows(ImageTooLargeException::class.java) {
-            ImageDecoder.decodeUnlabelled(pngHeader(20_000, 20_000))
+            ImageDecoder.decodeBySignature(jpegClaiming(20_000, 20_000))
         }
         assertEquals("Image is 20000x20000, over the decoding limit", error.message)
     }
 
     @Test
-    fun `an ordinary PNG still decodes`() {
-        val bitmap = Bitmap.createBitmap(4, 3, Bitmap.Config.ARGB_8888)
-        val png = ByteArrayOutputStream().also { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
-        val decoded = ImageDecoder.decodeUnlabelled(png)
+    fun `an ordinary JPEG still decodes`() {
+        val decoded = ImageDecoder.decodeBySignature(encoded(4, 3, Bitmap.CompressFormat.JPEG))
         assertEquals(4, decoded.width)
         assertEquals(3, decoded.height)
     }
 
+    /** Android could decode it, but no passport field holds one. */
+    @Test
+    fun `an ordinary PNG is refused`() {
+        assertThrows(IOException::class.java) {
+            ImageDecoder.decodeBySignature(encoded(4, 3, Bitmap.CompressFormat.PNG))
+        }
+    }
+
     companion object {
-        /**
-         * A PNG claiming [width] x [height] whose image data is a few bytes: the
-         * signature, IHDR (PNG specification 11.2.2), a short IDAT and IEND. Only
-         * the header is needed to refuse it.
-         */
-        fun pngHeader(width: Int, height: Int): ByteArray {
-            val ihdr = ByteArrayOutputStream().also { out ->
-                DataOutputStream(out).apply {
-                    writeInt(width)
-                    writeInt(height)
-                    writeByte(8) // bit depth
-                    writeByte(6) // colour type: RGBA
-                    writeByte(0) // compression
-                    writeByte(0) // filter
-                    writeByte(0) // interlace
-                }
-            }.toByteArray()
-            val idat = ByteArrayOutputStream().also { DeflaterOutputStream(it).use { z -> z.write(ByteArray(16)) } }
-            return ByteArrayOutputStream().also { out ->
-                DataOutputStream(out).apply {
-                    write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
-                    chunk("IHDR", ihdr)
-                    chunk("IDAT", idat.toByteArray())
-                    chunk("IEND", ByteArray(0))
-                }
-            }.toByteArray()
+        fun encoded(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
+            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            return ByteArrayOutputStream().also { bitmap.compress(format, 90, it) }.toByteArray()
         }
 
-        private fun DataOutputStream.chunk(type: String, data: ByteArray) {
-            val typeAndData = type.toByteArray(Charsets.US_ASCII) + data
-            writeInt(data.size)
-            write(typeAndData)
-            writeInt(CRC32().apply { update(typeAndData) }.value.toInt())
+        /**
+         * A small JPEG whose frame header (SOF0, ISO/IEC 10918-1 B.2.2) is
+         * changed to claim [width] x [height]. Only the header is needed to
+         * refuse it.
+         */
+        fun jpegClaiming(width: Int, height: Int): ByteArray {
+            val jpeg = encoded(4, 3, Bitmap.CompressFormat.JPEG)
+            val frame = (0 until jpeg.size - 1).first { jpeg[it] == 0xFF.toByte() && jpeg[it + 1] == 0xC0.toByte() }
+            // The marker (2 bytes), Lf (2), P (1), then Y and X, 16 bits each.
+            for ((at, value) in listOf(frame + 5 to height, frame + 7 to width)) {
+                jpeg[at] = (value shr 8).toByte()
+                jpeg[at + 1] = value.toByte()
+            }
+            return jpeg
         }
     }
 }

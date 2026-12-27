@@ -133,7 +133,8 @@ class ImageGateTest {
     @Test
     fun `an image over the pixel limit is reported as too large`() {
         val gate = ImageGate(setOf(2), decodeUnverified = false)
-        assertNull(gate.decode(ChipImage.FACE) { ImageDecoder.decodeUnlabelled(pngClaiming(20_000, 20_000)) })
+        val huge = ImageDecoderSizeTest.jpegClaiming(20_000, 20_000)
+        assertNull(gate.decode(ChipImage.FACE) { ImageDecoder.decodeBySignature(huge) })
         assertEquals(listOf(UndecodedImage(ChipImage.FACE, Reason.TOO_LARGE)), gate.undecodedImages)
     }
 
@@ -230,7 +231,4 @@ class ImageGateTest {
         assertNull(gate.decode(ChipImage.PROOF_OF_CITIZENSHIP) { bitmap() })
         assertEquals(listOf(UndecodedImage(ChipImage.PROOF_OF_CITIZENSHIP, Reason.UNVERIFIED)), gate.undecodedImages)
     }
-
-    /** A PNG whose header claims [width] x [height]; see ImageDecoderSizeTest. */
-    private fun pngClaiming(width: Int, height: Int): ByteArray = ImageDecoderSizeTest.pngHeader(width, height)
 }

@@ -77,8 +77,14 @@ too has never run against a real chip.
 ICAO is moving the biometric groups from ISO/IEC 19794 to ISO/IEC 39794. A chip
 uses one or the other. Readers had to support 39794 from 2026, and issuers must
 use it from 2030. The library reads both, and `Passport.faceEncoding` reports
-which one the chip used. Images are decoded from JPEG, JPEG 2000 (via OpenJPEG),
-PNG and WSQ. A fingerprint in a format with no decoder here, such as PGM, is
+which one the chip used.
+
+ICAO stores pictures as JPEG or JPEG 2000 only, so those are the two formats
+decoded in DG2, DG5, DG7, DG11 and DG12. The format is told from the image's
+first bytes, whatever its record says: JPEG 2000, as a JP2 file or a bare
+codestream, goes to OpenJPEG, and JPEG to Android's decoder. Anything else is
+not passed to a decoder at all. Fingerprints may also be PNG or WSQ, and go by
+their record's label; one in a format with no decoder here, such as PGM, is
 skipped and the others are kept.
 
 Every image, in this group or any other, is decoded only when its data group
@@ -111,14 +117,7 @@ The two encodings differ here:
 The mapping is tested against records built and parsed back with JMRTD. No
 ISO/IEC 39794 document has been read yet.
 
-### DG11 and DG12: images without a format label
-
-DG11's proof of citizenship and DG12's images of the front and rear of the
-document carry no format label, so the format is detected from the image's
-first bytes. JPEG 2000, either as a JP2
-file or a bare codestream, goes to OpenJPEG; anything else goes to Android's
-decoder. An image that will not decode is left out of the result, listed in
-`Passport.undecodedImages`, and logged.
+### DG11: the proof of citizenship, twice
 
 DG11's proof of citizenship is returned twice: decoded, as
 `proofOfCitizenshipImage`, under the same rule as every other image, and as

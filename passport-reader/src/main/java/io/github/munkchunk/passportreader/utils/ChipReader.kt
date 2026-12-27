@@ -262,7 +262,9 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             return null
         }
         return PassportNfcUtils.faceImage(dg2, gate)?.also { face ->
-            val mimeType = PassportNfcUtils.faceImages(dg2).firstOrNull()?.mimeType
+            // It decoded, so its bytes are there to be read again.
+            val image = PassportNfcUtils.faceImages(dg2).first()
+            val mimeType = ImageDecoder.sniffedMimeType(ImageDecoder.bytes(image))
             NfcLog.i(PassportNfcUtils.BIOMETRIC_FORMAT, "face: $encoding $mimeType ${face.width}x${face.height}")
         }
     }

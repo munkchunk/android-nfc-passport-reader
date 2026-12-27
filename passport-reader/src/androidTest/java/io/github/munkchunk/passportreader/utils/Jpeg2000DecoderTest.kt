@@ -8,6 +8,11 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.jmrtd.lds.DisplayedImageInfo
+import org.jmrtd.lds.ImageInfo
+import org.jmrtd.lds.icao.DG5File
+import org.jmrtd.lds.icao.DG7File
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import kotlin.math.abs
 
@@ -36,19 +41,36 @@ class Jpeg2000DecoderTest {
     fun decodesLowBitrateVector() = decodeAndCheck("dg2-sample-low.jp2", maxError = 45)
 
     /**
-     * DG12's document scans arrive with no MIME type, so the decoder is chosen
-     * from the bytes. A JP2 container, as DG2 uses.
+     * The decoder for every picture but a fingerprint is chosen from the bytes. A JP2 container, as DG2 uses.
      */
     @Test
-    fun decodesUnlabelledJp2Container() =
-        check("JP2", ImageDecoder.decodeUnlabelled(asset("dg2-sample-high.jp2")), maxError = 8)
+    fun decodesBySignatureJp2Container() =
+        check("JP2", ImageDecoder.decodeBySignature(asset("dg2-sample-high.jp2")), maxError = 8)
 
     /** The same image as a bare codestream: JPEG 2000 with no JP2 boxes around it. */
     @Test
-    fun decodesUnlabelledCodestream() {
+    fun decodesBySignatureCodestream() {
         val jp2 = asset("dg2-sample-high.jp2")
         val codestream = jp2.copyOfRange(codestreamOffset(jp2), jp2.size)
-        check("codestream", ImageDecoder.decodeUnlabelled(codestream), maxError = 8)
+        check("codestream", ImageDecoder.decodeBySignature(codestream), maxError = 8)
+    }
+
+    /**
+     * DG5 and DG7 have no format label, and JMRTD calls both JPEG. ICAO
+     * 9303-10 allows JPEG 2000 in either.
+     */
+    @Test
+    fun decodesPortraitAndSignature() {
+        val jp2 = asset("dg2-sample-high.jp2")
+        val gate = ImageGate(setOf(5, 7), decodeUnverified = false)
+        val dg5 = DG5File(listOf(DisplayedImageInfo(ImageInfo.TYPE_PORTRAIT, jp2)))
+        val dg7 = DG7File(listOf(DisplayedImageInfo(ImageInfo.TYPE_SIGNATURE_OR_MARK, jp2)))
+
+        val portrait = PassportNfcUtils.portraitImage(DG5File(ByteArrayInputStream(dg5.encoded)), gate)
+        val signature = PassportNfcUtils.signatureImage(DG7File(ByteArrayInputStream(dg7.encoded)), gate)
+
+        check("DG5", checkNotNull(portrait), maxError = 8)
+        check("DG7", checkNotNull(signature), maxError = 8)
     }
 
     /**
@@ -63,7 +85,7 @@ class Jpeg2000DecoderTest {
         // SOC (2 bytes), SIZ marker (2), Lsiz (2), Rsiz (2), then Xsiz, Ysiz,
         // XOsiz, YOsiz, XTsiz, YTsiz as 32-bit values.
         for (field in listOf(0, 1, 4, 5)) codestream.putInt(SIZ_FIELDS + 4 * field, HUGE)
-        val error = assertThrows(IOException::class.java) { ImageDecoder.decodeUnlabelled(codestream) }
+        val error = assertThrows(IOException::class.java) { ImageDecoder.decodeBySignature(codestream) }
         assertEquals("Image is ${HUGE}x$HUGE, over the decoding limit", error.message)
     }
 

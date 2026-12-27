@@ -36,9 +36,9 @@ class DataGroupMappersTest {
     private fun reparse(file: DG11File) = DG11File(ByteArrayInputStream(file.encoded))
     private fun reparse(file: DG12File) = DG12File(ByteArrayInputStream(file.encoded))
 
-    private fun png(): ByteArray {
+    private fun jpeg(): ByteArray {
         val out = ByteArrayOutputStream()
-        Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.PNG, 100, out)
+        Bitmap.createBitmap(2, 2, Bitmap.Config.ARGB_8888).compress(Bitmap.CompressFormat.JPEG, 100, out)
         return out.toByteArray()
     }
 
@@ -91,8 +91,8 @@ class DataGroupMappersTest {
                 listOf("CHILD ONE"),         // namesOfOtherPersons
                 "none",                      // endorsementsAndObservations
                 "exempt",                    // taxOrExitRequirements
-                png(),                       // imageOfFront
-                png(),                       // imageOfRear
+                jpeg(),                       // imageOfFront
+                jpeg(),                       // imageOfRear
                 "20120415103000",            // dateAndTimeOfPersonalization
                 "SN-0001",                   // personalizationSystemSerialNumber
             )
@@ -119,7 +119,7 @@ class DataGroupMappersTest {
     /** A verified proof of citizenship is decoded; the bytes are kept as the chip sent them. */
     @Test
     fun dg11_verifiedProofOfCitizenshipIsDecoded() {
-        val proof = png()
+        val proof = jpeg()
         val dg11 = reparse(dg11With(proof))
         val gate = ImageGate(setOf(11), decodeUnverified = false)
 
@@ -135,7 +135,7 @@ class DataGroupMappersTest {
     /** An unverified one is withheld and reported, but its bytes still reach the app. */
     @Test
     fun dg11_unverifiedProofOfCitizenshipIsWithheldAndReported() {
-        val proof = png()
+        val proof = jpeg()
         val dg11 = reparse(dg11With(proof))
         val gate = ImageGate(emptySet(), decodeUnverified = false)
 
@@ -184,7 +184,7 @@ class DataGroupMappersTest {
     @Test
     fun dg12_unverifiedImagesAreWithheldAndReported() {
         val dg12 = reparse(
-            DG12File("UTOPIA PASSPORT OFFICE", null as String?, null, null, null, png(), png(), null as String?, null)
+            DG12File("UTOPIA PASSPORT OFFICE", null as String?, null, null, null, jpeg(), jpeg(), null as String?, null)
         )
         val gate = ImageGate(emptySet(), decodeUnverified = false)
 
