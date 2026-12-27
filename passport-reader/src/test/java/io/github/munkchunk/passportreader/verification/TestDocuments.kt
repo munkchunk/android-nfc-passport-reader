@@ -6,10 +6,17 @@ import org.bouncycastle.asn1.ASN1EncodableVector
 import org.bouncycastle.asn1.ASN1ObjectIdentifier
 import org.bouncycastle.asn1.ASN1Primitive
 import org.bouncycastle.asn1.ASN1Integer
+import org.bouncycastle.asn1.ASN1OctetString
+import org.bouncycastle.asn1.ASN1Sequence
+import org.bouncycastle.asn1.ASN1Set
 import org.bouncycastle.asn1.ASN1Encodable
+import org.bouncycastle.asn1.BERSequence
+import org.bouncycastle.asn1.BERSet
+import org.bouncycastle.asn1.BERTaggedObject
 import org.bouncycastle.asn1.DEROctetString
 import org.bouncycastle.asn1.DERSequence
 import org.bouncycastle.asn1.DERSet
+import org.bouncycastle.asn1.DERTaggedObject
 import org.bouncycastle.asn1.bsi.BSIObjectIdentifiers
 import org.bouncycastle.asn1.cms.CMSAttributes
 import org.bouncycastle.asn1.cms.ContentInfo
@@ -193,6 +200,80 @@ internal object TestDocuments {
             contentInfo = ContentInfo(contentInfo.contentType, swapped)
         }
         return tlv(0x77, contentInfo.getEncoded("DER"))
+    }
+
+    /**
+     * [sod] with a second, empty SignerInfo beside the real one. ICAO 9303-10
+     * allows one, and BouncyCastle throws when it reads this one.
+     */
+    fun withEmptySignerInfo(sod: ByteArray): ByteArray {
+        val contentInfo = ContentInfo.getInstance(ASN1Primitive.fromByteArray(LdsFile.value(sod, LdsFile.EF_SOD)))
+        // As plain ASN.1, since BouncyCastle's SignedData will not be built with such a signer.
+        val fields = ASN1Sequence.getInstance(contentInfo.content).toArray()
+        val signers = ASN1EncodableVector().apply {
+            ASN1Set.getInstance(fields.last()).forEach { add(it) }
+            add(DERSequence())
+        }
+        fields[fields.lastIndex] = DERSet(signers)
+        return tlv(0x77, ContentInfo(contentInfo.contentType, DERSequence(fields)).getEncoded("DER"))
+    }
+
+    /** [sod] with an empty SEQUENCE where a certificate belongs, beside the signer's own or in its place. */
+    fun withUnreadableCertificate(sod: ByteArray, keepSigner: Boolean): ByteArray {
+        val contentInfo = ContentInfo.getInstance(ASN1Primitive.fromByteArray(LdsFile.value(sod, LdsFile.EF_SOD)))
+        val signed = SignedData.getInstance(contentInfo.content)
+        val certificates = ASN1EncodableVector().apply {
+            add(DERSequence())
+            if (keepSigner) signed.certificates.forEach { add(it) }
+        }
+        val changed = SignedData(
+            signed.digestAlgorithms, signed.encapContentInfo, DERSet(certificates), signed.crLs, signed.signerInfos,
+        )
+        return tlv(0x77, ContentInfo(contentInfo.contentType, changed).getEncoded("DER"))
+    }
+
+    /**
+     * [sod] naming its signer by subject key identifier, and carrying first a
+     * certificate whose own identifier extension is not the OCTET STRING RFC
+     * 5280 §4.2.1.2 makes it.
+     */
+    fun withMalformedKeyIdentifier(sod: ByteArray, pki: Pki): ByteArray {
+        val contentInfo = ContentInfo.getInstance(ASN1Primitive.fromByteArray(LdsFile.value(sod, LdsFile.EF_SOD)))
+        val signed = SignedData.getInstance(contentInfo.content)
+        val holder = JcaX509v3CertificateBuilder(
+            X500Name("CN=Malformed"), BigInteger.ONE, date(2024, 1, 1), date(2034, 1, 1),
+            X500Name("CN=Malformed"), pki.signerKeys.public,
+        )
+            .addExtension(Extension.subjectKeyIdentifier, false, DERSequence().encoded)
+            .build(JcaContentSignerBuilder("SHA256withECDSA").setProvider(provider).build(pki.signerKeys.private))
+        val certificates = ASN1EncodableVector().apply {
+            add(holder.toASN1Structure())
+            signed.certificates.forEach { add(it) }
+        }
+        val signer = ASN1Sequence.getInstance(signed.signerInfos.getObjectAt(0)).toArray()
+        signer[1] = DERTaggedObject(false, 0, DEROctetString(ByteArray(20)))
+        val fields = ASN1Sequence.getInstance(contentInfo.content).toArray()
+        // BER, so the certificates keep this order.
+        fields[fields.lastIndex - 1] = BERTaggedObject(false, 0, BERSet(certificates))
+        fields[fields.lastIndex] = DERSet(DERSequence(signer))
+        return tlv(0x77, ContentInfo(contentInfo.contentType, BERSequence(fields)).getEncoded("BER"))
+    }
+
+    /** [sod] with the data group number [from] replaced by [to], which BouncyCastle's own classes cannot hold. */
+    fun withDataGroupNumber(sod: ByteArray, from: Int, to: BigInteger): ByteArray {
+        val contentInfo = ContentInfo.getInstance(ASN1Primitive.fromByteArray(LdsFile.value(sod, LdsFile.EF_SOD)))
+        val signed = SignedData.getInstance(contentInfo.content)
+        val lds = ASN1Sequence.getInstance((signed.encapContentInfo.content as ASN1OctetString).octets)
+        val hashes = ASN1Sequence.getInstance(lds.getObjectAt(2)).map { ASN1Sequence.getInstance(it) }.map { entry ->
+            val number = ASN1Integer.getInstance(entry.getObjectAt(0))
+            if (number.hasValue(from)) DERSequence(arrayOf(ASN1Integer(to), entry.getObjectAt(1))) else entry
+        }
+        val changed = DERSequence(arrayOf(lds.getObjectAt(0), lds.getObjectAt(1), DERSequence(hashes.toTypedArray())))
+        val content = ContentInfo(signed.encapContentInfo.contentType, DEROctetString(changed.getEncoded("DER")))
+        val replaced = SignedData(
+            signed.digestAlgorithms, content, signed.certificates, signed.crLs, signed.signerInfos,
+        )
+        return tlv(0x77, ContentInfo(contentInfo.contentType, replaced).getEncoded("DER"))
     }
 
     /** id-SecurityObject, EF.CardSecurity's content type (BSI TR-03110-3 A.1.2.2). */

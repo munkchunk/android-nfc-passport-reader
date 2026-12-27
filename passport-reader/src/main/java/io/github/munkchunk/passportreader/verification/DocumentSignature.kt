@@ -15,7 +15,9 @@ import java.security.cert.X509CertSelector
 import java.security.cert.X509Certificate
 import java.util.Date
 import org.bouncycastle.asn1.cms.CMSAttributes
+import org.bouncycastle.asn1.cms.SignedData
 import org.bouncycastle.asn1.cms.Time
+import org.bouncycastle.asn1.x509.Certificate
 import org.bouncycastle.cert.X509CertificateHolder
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
 import org.bouncycastle.cms.CMSSignedData
@@ -66,11 +68,7 @@ internal class DocumentSignature(
         // ICAO 9303-10 allows exactly one SignerInfo in EF.SOd, and BSI
         // TR-03110-3 one in EF.CardSecurity.
         val signer = signed.signerInfos.signers.singleOrNull()
-        val holder = signer?.let { info ->
-            signed.certificates.getMatches(null)
-                .filterIsInstance<X509CertificateHolder>()
-                .firstOrNull { info.sid.match(it) }
-        }
+        val holder = signer?.let { signerCertificate(signed, it) }
         return when {
             signer == null -> signerFailed("$file must have exactly one signer")
             holder == null -> signerFailed("No document signer certificate in $file")
@@ -80,9 +78,31 @@ internal class DocumentSignature(
 
     private fun signerFailed(reason: String) = SignerCheck(CheckResult(CheckVerdict.FAILED, reason), null)
 
-    private fun verifySignature(signer: SignerInformation, holder: X509CertificateHolder, file: String): SignerCheck =
-        try {
-            val certificate = JcaX509CertificateConverter().setProvider(provider).getCertificate(holder)
+    /**
+     * The certificate [signer] names, among those [signed] carries; null when
+     * none is. One that cannot be read is passed over, where
+     * `CMSSignedData.certificates` would refuse them all.
+     */
+    private fun signerCertificate(signed: CMSSignedData, signer: SignerInformation): X509CertificateHolder? =
+        SignedData.getInstance(signed.toASN1Structure().content).certificates?.firstNotNullOfOrNull { entry ->
+            try {
+                X509CertificateHolder(Certificate.getInstance(entry)).takeIf { signer.sid.match(it) }
+            } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
+                // Deliberately broad: whatever is wrong with it, it cannot be shown to be the signer's.
+                NfcLog.w(TAG, "Passed over a certificate that could not be read", e)
+                null
+            }
+        }
+
+    /**
+     * The certificate is kept when the signature fails, however it fails: the
+     * chain is judged on its own, so its verdict does not depend on which part
+     * of the signature was wrong.
+     */
+    private fun verifySignature(signer: SignerInformation, holder: X509CertificateHolder, file: String): SignerCheck {
+        var certificate: X509Certificate? = null
+        return try {
+            certificate = JcaX509CertificateConverter().setProvider(provider).getCertificate(holder)
             // Built from the public key rather than the certificate so this is
             // purely a signature check: whether the certificate was valid is
             // the chain's question, answered once, against the trust store.
@@ -98,8 +118,9 @@ internal class DocumentSignature(
             // an unknown algorithm and a malformed signature as different
             // exceptions, and all mean the signature does not hold.
             NfcLog.w(TAG, "Document signer check failed for $file", e)
-            SignerCheck(CheckResult(CheckVerdict.FAILED, "$file signature does not verify"), null)
+            SignerCheck(CheckResult(CheckVerdict.FAILED, "$file signature does not verify"), certificate)
         }
+    }
 
     /** [cause] is why no path was built, for the log only. */
     private class ChainCheck(

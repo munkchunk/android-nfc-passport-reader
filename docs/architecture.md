@@ -227,7 +227,7 @@ certificates; see the README. `tools/update-csca-masterlist.sh` refreshes the
 bundle. It checks the master list's CMS signature against the signer
 certificate the list itself carries, which proves integrity but not origin:
 the signer is not chained to a BSI root, so authenticity rests on the HTTPS
-download and on checking the printed signer. Six countries have no
+download and on checking the printed signer. Five countries have no
 anchor in the BSI list; see [NOTICE.md](../NOTICE.md).
 
 The chain is judged at the time the document was signed: EF.SOd's CMS
@@ -284,7 +284,7 @@ the report, which are diagnostics apps may show but are not localised.
 ## Known limitations
 
 - TD3 passports only; no TD1 or TD2 identity cards.
-- Six countries (GH, ID, IR, KZ, NG, YE) have no CSCA anchor in the bundled
+- Five countries (GH, IR, KZ, NG, YE) have no CSCA anchor in the bundled
   list.
 - `dataGroupHashes` can pass with groups uncompared (DG3, DG4, refused
   optional groups); check each `DataGroupHash`.

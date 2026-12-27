@@ -18,6 +18,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.math.BigInteger
 
 /**
  * Passive Authentication against invented documents.
@@ -92,6 +93,11 @@ class PassiveAuthenticationTest {
         // The substituted hashes do match the substituted data, which is why
         // the signature check has to catch this on its own.
         assertEquals(CheckVerdict.SUCCEEDED, result.ht.verdict)
+        // Who signed is a separate question, and its answer does not depend on
+        // which part of the signature failed.
+        assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+        assertEquals("Chains to a trusted CSCA when the document signer was issued", result.cs.reason)
+        assertEquals(listOf(pki.signer, pki.csca), result.chain)
     }
 
     // --------------------------------------------------- certificate chain
@@ -324,7 +330,94 @@ class PassiveAuthenticationTest {
         }
     }
 
+    @Test
+    fun `a listed number that is not a data group fails the hash check without being read`() {
+        val pki = TestDocuments.pki()
+        for (number in listOf(-1, 0, 17, 100, Int.MAX_VALUE)) {
+            val sod = TestDocuments.securityObject(pki, DATA_GROUPS + (number to ByteArray(4)))
+            val chip = FakeChip.holding(DATA_GROUPS)
+            val result = verifier(pki.trustStore()).verify(sod, chip, terminalAuthenticated = false)
+
+            assertFalse("DG$number was read", number in chip.requested)
+            assertEquals(CheckVerdict.FAILED, result.ht.verdict)
+            assertEquals("DG$number is not a data group", result.ht.reason)
+            assertNull(result.hashes.getValue(number).computedHash)
+            // The rest is judged as usual.
+            assertEquals(CheckVerdict.SUCCEEDED, result.ds.verdict)
+            assertEquals(CheckVerdict.SUCCEEDED, result.cs.verdict)
+            assertTrue(DATA_GROUPS.keys.all { result.hashes.getValue(it).isMatch })
+        }
+    }
+
+    @Test
+    fun `every data group number, 1 to 16, is accepted`() {
+        val pki = TestDocuments.pki()
+        val groups = (1..16).associateWith { byteArrayOf(it.toByte()) }
+        val result = verifier(pki.trustStore())
+            .verify(TestDocuments.securityObject(pki, groups), FakeChip.holding(groups), true)
+
+        assertEquals(CheckVerdict.SUCCEEDED, result.ht.verdict)
+        assertTrue(result.hashes.values.all { it.isMatch })
+    }
+
     // ------------------------------------------------------- malformed input
+
+    @Test
+    fun `signers that cannot be read make EF_SOd unparseable`() {
+        val pki = TestDocuments.pki()
+        val sod = TestDocuments.withEmptySignerInfo(TestDocuments.securityObject(pki))
+        val result = verifier(pki.trustStore()).verify(sod, FakeChip.holding(DATA_GROUPS), false)
+
+        for (check in listOf(result.ds, result.cs, result.ht)) {
+            assertEquals(CheckVerdict.FAILED, check.verdict)
+            assertEquals("EF.SOd could not be parsed", check.reason)
+        }
+        assertTrue(result.chain.isEmpty())
+    }
+
+    @Test
+    fun `a certificate that cannot be read is passed over`() {
+        val pki = TestDocuments.pki()
+        val sod = TestDocuments.securityObject(pki)
+
+        fun verify(keepSigner: Boolean) = verifier(pki.trustStore()).verify(
+            TestDocuments.withUnreadableCertificate(sod, keepSigner), FakeChip.holding(DATA_GROUPS), false,
+        )
+
+        val beside = verify(keepSigner = true)
+        assertEquals(CheckVerdict.SUCCEEDED, beside.ds.verdict)
+        assertEquals(CheckVerdict.SUCCEEDED, beside.cs.verdict)
+
+        val alone = verify(keepSigner = false)
+        assertEquals("No document signer certificate in EF.SOd", alone.ds.reason)
+        assertEquals("No document signer certificate", alone.cs.reason)
+        assertEquals(CheckVerdict.SUCCEEDED, alone.ht.verdict)
+    }
+
+    @Test
+    fun `a certificate whose key identifier cannot be read is not the signer's`() {
+        val pki = TestDocuments.pki()
+        val sod = TestDocuments.withMalformedKeyIdentifier(TestDocuments.securityObject(pki), pki)
+        val result = verifier(pki.trustStore()).verify(sod, FakeChip.holding(DATA_GROUPS), false)
+
+        assertEquals("No document signer certificate in EF.SOd", result.ds.reason)
+        assertEquals("No document signer certificate", result.cs.reason)
+        assertEquals(CheckVerdict.SUCCEEDED, result.ht.verdict)
+    }
+
+    /** ASN.1 sets no limit on the number; one no Int holds is a file that cannot be parsed. */
+    @Test
+    fun `a data group number too big for an Int makes EF_SOd unparseable`() {
+        val pki = TestDocuments.pki()
+        val content = TestDocuments.securityObject(pki, DATA_GROUPS + (Int.MAX_VALUE to ByteArray(4)))
+        val result = verifier(pki.trustStore()).verify(
+            TestDocuments.withDataGroupNumber(content, Int.MAX_VALUE, BigInteger.ONE.shiftLeft(31)),
+            FakeChip.holding(DATA_GROUPS), false,
+        )
+
+        assertEquals(CheckVerdict.FAILED, result.ht.verdict)
+        assertEquals("EF.SOd could not be parsed", result.ht.reason)
+    }
 
     @Test
     fun `a missing or malformed EF_SOd fails everything without throwing`() {

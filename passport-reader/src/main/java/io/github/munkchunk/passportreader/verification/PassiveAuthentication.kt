@@ -86,7 +86,12 @@ internal class PassiveAuthentication(
         }
         val content = signed.signedContent?.content as? ByteArray
             ?: throw IllegalArgumentException("EF.SOd has no encapsulated content")
-        return SecurityObject(signed, LDSSecurityObject.getInstance(ASN1Primitive.fromByteArray(content)))
+        val lds = LDSSecurityObject.getInstance(ASN1Primitive.fromByteArray(content))
+        // BouncyCastle decodes the signers, and each number to an Int, only
+        // when asked. Asking here makes one it cannot decode a parse failure.
+        signed.signerInfos
+        lds.datagroupHash.forEach { it.dataGroupNumber }
+        return SecurityObject(signed, lds)
     }
 
     // ---------------------------------------------------------------- hashes
@@ -97,11 +102,12 @@ internal class PassiveAuthentication(
      * Compares each data group hash listed in [lds] with one computed from the
      * data group as the chip stores it.
      *
-     * A mismatch in any group fails the check. A group that cannot be read
-     * fails it only if it is one of [CRITICAL_GROUPS], or if the chip refused
-     * it for a reason other than access or absence. An optional group the chip
-     * will not give up is recorded with no computed hash and is not a failure:
-     * the verdict covers the data the reader actually has.
+     * A mismatch in any group fails the check, as does a number that is no
+     * data group's. A group that cannot be read fails it only if it is one of
+     * [CRITICAL_GROUPS], or if the chip refused it for a reason other than
+     * access or absence. An optional group the chip will not give up is
+     * recorded with no computed hash and is not a failure: the verdict covers
+     * the data the reader actually has.
      */
     private fun checkHashes(
         lds: LDSSecurityObject,
@@ -143,11 +149,22 @@ internal class PassiveAuthentication(
         terminalAuthenticated: Boolean,
     ): Pair<HashMatchResult, String?> {
         val unchecked = HashMatchResult(stored, null)
-        if (number in TERMINAL_AUTH_GROUPS && !terminalAuthenticated) {
+        return when {
+            number !in DATA_GROUP_NUMBERS -> unchecked to "DG$number is not a data group"
             // Never requested: asking without terminal authentication is
             // refused, and some chips end secure messaging when they refuse.
-            return unchecked to null
+            number in TERMINAL_AUTH_GROUPS && !terminalAuthenticated -> unchecked to null
+            else -> compareHash(number, stored, digest, source)
         }
+    }
+
+    private fun compareHash(
+        number: Int,
+        stored: ByteArray,
+        digest: MessageDigest,
+        source: DocumentSource,
+    ): Pair<HashMatchResult, String?> {
+        val unchecked = HashMatchResult(stored, null)
         return when (val read = source.readDataGroup(number)) {
             is DataGroupRead.Bytes -> {
                 val match = HashMatchResult(stored, digest.digest(read.value), read.value)
@@ -165,6 +182,9 @@ internal class PassiveAuthentication(
 
     companion object {
         private const val TAG = "PassiveAuthentication"
+
+        /** The data groups ICAO 9303-10 defines. */
+        private val DATA_GROUP_NUMBERS = 1..16
 
         /** Groups whose hash must verify for the document to pass. */
         val CRITICAL_GROUPS = setOf(1, 2, 14, 15)
