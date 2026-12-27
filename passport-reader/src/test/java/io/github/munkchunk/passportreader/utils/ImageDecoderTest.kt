@@ -2,6 +2,7 @@ package io.github.munkchunk.passportreader.utils
 
 import org.jmrtd.lds.ImageInfo
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Test
 import java.io.ByteArrayInputStream
@@ -61,9 +62,9 @@ class ImageDecoderTest {
     }
 
     /**
-     * DG12's images carry no MIME type, so JPEG 2000 is told by its signature.
-     * Missing it sends the scan to BitmapFactory, which returns null for JPEG
-     * 2000. The decode itself is in Jpeg2000DecoderTest.
+     * A picture's format is told by its first bytes, whatever label its record
+     * has. Missing JPEG 2000 sends it to BitmapFactory, which returns null for
+     * it. The decode itself is in Jpeg2000DecoderTest.
      */
     @Test
     fun `a JP2 container is recognised as JPEG 2000`() {
@@ -77,12 +78,28 @@ class ImageDecoderTest {
     }
 
     @Test
-    fun `JPEG, PNG and anything short are left to the platform`() {
-        val platform = "application/octet-stream"
-        assertEquals(platform, ImageDecoder.sniffedMimeType(bytes(0xFF, 0xD8, 0xFF, 0xE0)))
-        assertEquals(platform, ImageDecoder.sniffedMimeType(bytes(0x89, 0x50, 0x4E, 0x47)))
-        assertEquals(platform, ImageDecoder.sniffedMimeType(bytes(0xFF, 0x4F)))
-        assertEquals(platform, ImageDecoder.sniffedMimeType(ByteArray(0)))
+    fun `JPEG is recognised by its first marker`() {
+        assertEquals("image/jpeg", ImageDecoder.sniffedMimeType(bytes(0xFF, 0xD8, 0xFF, 0xE0)))
+    }
+
+    /** ICAO 9303-10 stores pictures as JPEG or JPEG 2000 only; no decoder sees anything else. */
+    @Test
+    fun `any other format, or too few bytes to tell, is refused`() {
+        val others = mapOf(
+            "PNG" to bytes(0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A),
+            "GIF" to "GIF89a".toByteArray(),
+            "BMP" to "BM".toByteArray(),
+            "WebP" to "RIFF\u0000\u0000\u0000\u0000WEBP".toByteArray(),
+            "HEIF" to bytes(0, 0, 0, 0x18) + "ftypheic".toByteArray(),
+            "WSQ" to bytes(0xFF, 0xA0, 0xFF, 0xA4),
+            "part of a JPEG marker" to bytes(0xFF, 0xD8),
+            "part of a codestream marker" to bytes(0xFF, 0x4F),
+            "nothing" to ByteArray(0),
+        )
+        for ((name, image) in others) {
+            assertNull(name, ImageDecoder.sniffedMimeType(image))
+            assertThrows(name, IOException::class.java) { ImageDecoder.decodeBySignature(image) }
+        }
     }
 
     private fun bytes(vararg values: Int) = ByteArray(values.size) { values[it].toByte() }

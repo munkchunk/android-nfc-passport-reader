@@ -101,15 +101,15 @@ internal fun DG11File.toAdditionalPersonDetails(gate: ImageGate) = AdditionalPer
     tagPresenceList = tagPresenceList,
     telephone = telephone,
     title = title,
-    proofOfCitizenshipImage = proofOfCitizenship?.let { gate.decodeUnlabelled(ChipImage.PROOF_OF_CITIZENSHIP, it) },
+    proofOfCitizenshipImage = proofOfCitizenship?.let { gate.decodeBareBytes(ChipImage.PROOF_OF_CITIZENSHIP, it) },
 )
 
 internal fun DG12File.toAdditionalDocumentDetails(gate: ImageGate) = AdditionalDocumentDetails(
     endorsementsAndObservations = endorsementsAndObservations,
     dateAndTimeOfPersonalization = dateAndTimeOfPersonalization,
     dateOfIssue = dateOfIssue,
-    imageOfFront = imageOfFront?.let { gate.decodeUnlabelled(ChipImage.DOCUMENT_FRONT, it) },
-    imageOfRear = imageOfRear?.let { gate.decodeUnlabelled(ChipImage.DOCUMENT_REAR, it) },
+    imageOfFront = imageOfFront?.let { gate.decodeBareBytes(ChipImage.DOCUMENT_FRONT, it) },
+    imageOfRear = imageOfRear?.let { gate.decodeBareBytes(ChipImage.DOCUMENT_REAR, it) },
     issuingAuthority = issuingAuthority,
     namesOfOtherPersons = namesOfOtherPersons,
     personalizationSystemSerialNumber = personalizationSystemSerialNumber,
@@ -127,10 +127,10 @@ internal fun BiometricDataBlock.toBiometricEncoding(): BiometricEncoding? = when
 
 /**
  * DG11's proof of citizenship or one of DG12's document images, which ICAO
- * 9303-10 stores with no MIME type, so the format is told from the bytes. The log names its size and format,
- * since a panel that shows nothing gives no other sign the chip held one.
+ * 9303-10 stores as bare bytes. The log names its size and format, since a
+ * panel that shows nothing gives no other sign the chip held one.
  */
-private fun ImageGate.decodeUnlabelled(image: ChipImage, bytes: ByteArray) =
-    decode(image, "${bytes.size} bytes, ${ImageDecoder.sniffedMimeType(bytes)}") {
-        ImageDecoder.decodeUnlabelled(bytes)
+private fun ImageGate.decodeBareBytes(image: ChipImage, bytes: ByteArray) =
+    decode(image, "${bytes.size} bytes, ${ImageDecoder.sniffedMimeType(bytes) ?: "unknown format"}") {
+        ImageDecoder.decodeBySignature(bytes)
     }

@@ -6,8 +6,12 @@ import java.io.ByteArrayOutputStream
 import java.math.BigInteger
 import net.sf.scuba.data.Gender
 import io.github.munkchunk.passportreader.model.BiometricEncoding
+import org.jmrtd.lds.DisplayedImageInfo
+import org.jmrtd.lds.ImageInfo
 import org.jmrtd.lds.icao.DG2File
 import org.jmrtd.lds.icao.DG3File
+import org.jmrtd.lds.icao.DG5File
+import org.jmrtd.lds.icao.DG7File
 import org.jmrtd.lds.iso19794.FaceImageInfo
 import org.jmrtd.lds.iso19794.FaceInfo
 import org.jmrtd.lds.iso39794.FaceImageDataBlock
@@ -26,6 +30,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /**
  * Getting the face out of DG2 in both biometric encodings.
@@ -40,6 +46,9 @@ import org.robolectric.RobolectricTestRunner
  * reads real 39794 chips correctly; only such a document can show that.
  */
 @RunWith(RobolectricTestRunner::class)
+// Real decoders, so an image that will not decode fails as it would on a phone.
+@Config(sdk = [33])
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BiometricImagesTest {
 
     private fun encode(width: Int, height: Int, format: Bitmap.CompressFormat): ByteArray {
@@ -52,7 +61,12 @@ class BiometricImagesTest {
 
     private fun reparse(dg2: DG2File) = DG2File(ByteArrayInputStream(dg2.encoded))
 
-    private fun iso19794Dg2(image: ByteArray, width: Int, height: Int): DG2File {
+    private fun iso19794Dg2(
+        image: ByteArray,
+        width: Int,
+        height: Int,
+        label: Int = FaceImageInfo.IMAGE_DATA_TYPE_JPEG,
+    ): DG2File {
         val imageInfo = FaceImageInfo(
             Gender.UNSPECIFIED,
             FaceImageInfo.EyeColor.UNSPECIFIED,
@@ -71,7 +85,7 @@ class BiometricImagesTest {
             height,
             ByteArrayInputStream(image),
             image.size,
-            FaceImageInfo.IMAGE_DATA_TYPE_JPEG,
+            label,
         )
         return reparse(DG2File.createISO19794DG2File(listOf(FaceInfo(listOf(imageInfo)))))
     }
@@ -107,6 +121,50 @@ class BiometricImagesTest {
 
         assertEquals(6 to 8, face.width to face.height)
     }
+
+    /** The bytes say what an image is; a wrong label in the record does not cost the face. */
+    @Test
+    fun aJpegFaceLabelledJpeg2000IsDecoded() {
+        val dg2 = iso19794Dg2(jpeg(6, 8), 6, 8, label = FaceImageInfo.IMAGE_DATA_TYPE_JPEG2000)
+        assertEquals("image/jp2", PassportNfcUtils.faceImages(dg2).single().mimeType)
+
+        val face = PassportNfcUtils.faceImage(dg2, anyImage())!!
+
+        assertEquals(6 to 8, face.width to face.height)
+    }
+
+    /** ICAO 9303-10 has pictures in JPEG or JPEG 2000 only, so a PNG is not decoded in any field. */
+    @Test
+    fun aPngIsNotDecodedAsAFacePortraitOrSignature() {
+        val png = encode(6, 8, Bitmap.CompressFormat.PNG)
+        val gate = anyImage()
+
+        assertNull(PassportNfcUtils.faceImage(iso19794Dg2(png, 6, 8), gate))
+        assertNull(PassportNfcUtils.portraitImage(dg5(png), gate))
+        assertNull(PassportNfcUtils.signatureImage(dg7(png), gate))
+
+        assertEquals(
+            listOf(ChipImage.FACE, ChipImage.PORTRAIT, ChipImage.SIGNATURE)
+                .map { UndecodedImage(it, UndecodedImage.Reason.DOES_NOT_DECODE) },
+            gate.undecodedImages,
+        )
+    }
+
+    @Test
+    fun aJpegPortraitAndSignatureAreDecoded() {
+        val portrait = PassportNfcUtils.portraitImage(dg5(jpeg(6, 8)), anyImage())!!
+        val signature = PassportNfcUtils.signatureImage(dg7(jpeg(9, 4)), anyImage())!!
+
+        assertEquals(6 to 8, portrait.width to portrait.height)
+        assertEquals(9 to 4, signature.width to signature.height)
+    }
+
+    private fun dg5(image: ByteArray) =
+        DG5File(ByteArrayInputStream(DG5File(listOf(DisplayedImageInfo(ImageInfo.TYPE_PORTRAIT, image))).encoded))
+
+    private fun dg7(image: ByteArray) = DG7File(
+        ByteArrayInputStream(DG7File(listOf(DisplayedImageInfo(ImageInfo.TYPE_SIGNATURE_OR_MARK, image))).encoded)
+    )
 
     @Test
     fun encodingIsReportedForEach() {
