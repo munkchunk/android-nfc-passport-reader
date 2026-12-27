@@ -250,9 +250,9 @@ redistribute, commercially or otherwise, by individuals and organisations
 alike.
 
 One thing to be aware of if you ship an app built on this library. The library
-links against JMRTD, SCUBA and cert-cvc, which are LGPL. Nothing of theirs is
-modified, vendored or re-exported here — they are `implementation` dependencies
-and no third-party type appears on this library's public API — so this
+links against JMRTD and SCUBA (LGPL 3.0 or later) and cert-cvc (LGPL 2.1).
+Nothing of theirs is modified, vendored or re-exported here — they are
+`implementation` dependencies and no third-party type appears on this library's public API — so this
 project's own Apache-2.0 terms are unaffected. But the LGPL obligations travel
 with the *combined work* you distribute: preserve their notices, make their
 licences available, and allow your recipients to relink against a modified

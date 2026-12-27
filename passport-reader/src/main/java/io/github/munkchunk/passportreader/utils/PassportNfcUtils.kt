@@ -14,7 +14,6 @@ import org.jmrtd.lds.iso19794.FaceInfo
 import org.jmrtd.lds.iso19794.FingerInfo
 import org.jmrtd.lds.iso39794.FaceImageDataBlock
 import org.jmrtd.lds.iso39794.FingerImageDataBlock
-import org.jmrtd.lds.iso39794.FingerImageRepresentationBlock
 
 
 internal object PassportNfcUtils {
@@ -56,29 +55,6 @@ internal object PassportNfcUtils {
         }
 
     /**
-     * The image's MIME type, which for ISO/IEC 39794 fingerprints JMRTD 0.8.8
-     * does not supply: `FingerImageRepresentationBlock.getMimeType()` returns
-     * null for every format, although the format code itself survives parsing.
-     * The strings are the ones JMRTD's own format enum carries.
-     *
-     * Only fingerprint records are filled in; anything else is passed through
-     * as JMRTD gives it, so 19794 records behave exactly as they did.
-     * `BiometricImagesTest` has a canary that fails once JMRTD supplies the
-     * type itself, which is the signal to delete this.
-     */
-    internal fun ImageInfo.resolvedMimeType(): String? {
-        if (this !is FingerImageRepresentationBlock || mimeType != null) return mimeType
-        return when (imageDataFormat) {
-            FingerImageRepresentationBlock.ImageDataFormatCode.WSQ -> "image/x-wsq"
-            FingerImageRepresentationBlock.ImageDataFormatCode.JPEG2000_LOSSY,
-            FingerImageRepresentationBlock.ImageDataFormatCode.JPEG2000_LOSSLESS -> "image/jp2"
-            FingerImageRepresentationBlock.ImageDataFormatCode.PNG -> "image/png"
-            FingerImageRepresentationBlock.ImageDataFormatCode.PGM -> "image/pgm"
-            null -> null
-        }
-    }
-
-    /**
      * Tag for how DG2's face and DG3's fingerprints were found, for the same
      * reason as the PACE probe's: both test documents are ISO/IEC 19794, so
      * the ISO/IEC 39794 path is known only from unit tests until someone reads
@@ -94,7 +70,7 @@ internal object PassportNfcUtils {
      */
     fun faceImage(dg2File: DG2File, gate: ImageGate): Bitmap? =
         faceImages(dg2File).firstOrNull()?.let { face ->
-            val mimeType = face.resolvedMimeType()
+            val mimeType = face.mimeType
             gate.decode(ChipImage.FACE, "encoding=${faceEncoding(dg2File)} $mimeType") {
                 ImageDecoder.decode(face, mimeType)
             }
@@ -126,7 +102,7 @@ internal object PassportNfcUtils {
      */
     fun fingerprintImages(dg3File: DG3File, gate: ImageGate): List<Bitmap> =
         fingerImages(dg3File).mapIndexedNotNull { index, finger ->
-            val mimeType = finger.resolvedMimeType()
+            val mimeType = finger.mimeType
             gate.decode(ChipImage.FINGERPRINT, "#$index encoding=${fingerEncoding(dg3File)} $mimeType") {
                 ImageDecoder.decode(finger, mimeType)
             }

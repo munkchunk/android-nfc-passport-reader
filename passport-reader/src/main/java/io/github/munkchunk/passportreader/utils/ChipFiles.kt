@@ -17,8 +17,8 @@ import java.lang.reflect.Field
  * can make the library allocate more than about [MAX_FILE_BYTES] for a file.
  *
  * A chip states each file's length in its first bytes, and JMRTD's
- * `DefaultFileSystem` allocates a buffer of that length before any more of
- * the file arrives. The length is checked in the very answer the file system
+ * `DefaultFileSystem` allocates a buffer of that length, up to 16 MiB, before
+ * any more of the file arrives. The length is checked in the very answer the file system
  * sizes its buffer by: [LengthCheckingSender] is put between each of the
  * session's two file systems (`PassportService` keeps one for the master file
  * and one for the passport application, since the two reuse file numbers)
@@ -31,16 +31,15 @@ import java.lang.reflect.Field
  * the chip nothing and returns the same bytes, and each falls back to short
  * reads, with its secure-messaging state, when a chip refuses long ones.
  * They are private to `PassportService`, so the sender is put in by
- * reflection on JMRTD 0.8.8's field names; `ChipFilesTest` fails if a JMRTD
+ * reflection on JMRTD 0.8.11's field names; `ChipFilesTest` fails if a JMRTD
  * upgrade moves them, and the library's consumer R8 rules keep them.
  *
- * A file is read whole, then parsed from memory. Within it, JMRTD allocates
- * each image record by the length the record claims, which can be far more
- * than the file holds. Parsing from memory ends that allocation as soon as
- * the record runs out, rather than leaving it in place while the chip sends
- * the rest of the file as slowly as it likes; and a claim no heap can hold
- * raises [OutOfMemoryError], caught here as the one allocation that failed,
- * which never happened, so the heap is no fuller than before.
+ * A file is read whole, then parsed from memory, so a record claiming more
+ * than the file holds fails at once rather than waiting on a chip that sends
+ * the rest as slowly as it likes. JMRTD reads an image in pieces of 64 KiB,
+ * whatever length its record claims. Should any other parser allocate by a
+ * claim no heap can hold, the [OutOfMemoryError] is caught here: the one
+ * allocation that failed never happened, so the heap is no fuller than before.
  */
 internal object ChipFiles {
 
@@ -55,7 +54,7 @@ internal object ChipFiles {
     private const val CVCA_TAG = 0x42
     private const val CVCA_LENGTH = 36
 
-    /** JMRTD 0.8.8's private fields: the session's two file systems, and each one's READ BINARY sender. */
+    /** JMRTD 0.8.11's private fields: the session's two file systems, and each one's READ BINARY sender. */
     private val fileSystemFieldNames = listOf("rootFileSystem", "appletFileSystem")
     private const val SENDER_FIELD_NAME = "service"
 
@@ -139,8 +138,8 @@ internal object ChipFiles {
     /**
      * A READ BINARY sender that checks the length in every answer starting
      * at the beginning of a file. That answer is the one `DefaultFileSystem`
-     * sizes its buffer by, read the same way as JMRTD 0.8.8's
-     * `getFileLength` (checked with javap): an answer shorter than asked for
+     * sizes its buffer by, read the same way as JMRTD 0.8.11's
+     * `getFileLength` (checked against its source): an answer shorter than asked for
      * is the whole file, EF.CVCA is 36 bytes whatever it says, and otherwise
      * the BER-TLV length counts. A header that does not parse is passed on,
      * and the file system fails the file itself.

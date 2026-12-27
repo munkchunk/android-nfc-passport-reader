@@ -105,17 +105,20 @@ would otherwise decide how much memory the app sets aside.
 
 - **Files are limited to 1 MiB** (`utils/ChipFiles`), about fifty times the
   face images of the passports tested. JMRTD allocates a buffer of the
-  declared length before the rest of the file arrives, so the length is
+  declared length, up to 16 MiB, before the rest of the file arrives, so the length is
   checked in the very answer JMRTD sizes that buffer by: a READ BINARY
   sender that checks it is put beneath both of the session's file systems,
   by reflection, since they are private to `PassportService`. Checking a
   separate read of the first bytes would not do, since a chip can answer the
   two differently. `ChipFilesTest` fails if a JMRTD upgrade moves the fields.
-- **A file is read whole, then parsed from memory.** JMRTD allocates each
-  image record by the length the record claims, which can exceed the file.
-  Parsing from memory ends that allocation as soon as the record runs out,
-  instead of holding it while the chip sends the rest; a claim no heap can
-  hold is caught and becomes an `IOException`.
+- **A file is read whole, then parsed from memory.** A record that
+  claims more than the file holds then fails at once, instead of waiting
+  while the chip sends the rest; should a parser still
+  allocate by a claim no heap can hold, that is caught and becomes an
+  `IOException`.
+- **A malformed file ends in an error, never a hang.** DG2 is parsed before
+  anything is verified, so `MalformedDg2Test` holds JMRTD to answering, within
+  a time limit, on files that run out part way through a record.
 - **Pictures are limited to 8 Mi pixels** (`utils/ImageDecoder`), checked
   from the image header before a decoder allocates the bitmap. A 600 dpi
   scan of a TD3 data page is about 6.1 million.
@@ -194,10 +197,6 @@ return 19794 records only, so a 39794 face would silently vanish while every
 hash verified. The library reads the sub-records instead, reports which
 encoding the chip used in `Passport.faceEncoding`, and logs every outcome
 under `BIOMETRIC_FORMAT`.
-
-**JMRTD 0.8.8 returns a null MIME type for 39794 fingerprints.** The library
-fills it in from the format code. `jmrtdStillOmitsFingerprintMimeTypes` is a
-canary test that fails when JMRTD fixes this.
 
 **Face pose and quality.** For 39794, pose and quality follow ISO's published
 ASN.1 schemas. For 19794 they are returned raw (`rawPose`, `rawQuality`): the

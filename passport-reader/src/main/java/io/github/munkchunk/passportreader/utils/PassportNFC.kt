@@ -846,8 +846,8 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         private const val CHIP_AUTH = "CHIP_AUTH"
 
         public const val MAX_BLOCK_SIZE:Int= PassportService.DEFAULT_MAX_BLOCKSIZE
-        public const val MAX_TRANSCEIVE_LENGTH_FOR_SECURE_MESSAGING:Int= PassportService.NORMAL_MAX_TRANCEIVE_LENGTH
-        public const val MAX_TRANSCEIVE_LENGTH_FOR_PACE:Int= PassportService.NORMAL_MAX_TRANCEIVE_LENGTH
+        public const val MAX_TRANSCEIVE_LENGTH_FOR_SECURE_MESSAGING:Int= PassportService.NORMAL_MAX_TRANSCEIVE_LENGTH
+        public const val MAX_TRANSCEIVE_LENGTH_FOR_PACE:Int= PassportService.NORMAL_MAX_TRANSCEIVE_LENGTH
 
         /**
          * Read block size used when the phone supports extended-length APDUs.

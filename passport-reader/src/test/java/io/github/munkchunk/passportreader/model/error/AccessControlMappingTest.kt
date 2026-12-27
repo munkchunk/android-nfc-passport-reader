@@ -1,8 +1,12 @@
 package io.github.munkchunk.passportreader.model.error
 
+import net.sf.scuba.smartcards.CardService
 import net.sf.scuba.smartcards.CardServiceException
+import net.sf.scuba.smartcards.CommandAPDU
+import net.sf.scuba.smartcards.ResponseAPDU
 import org.jmrtd.BACKey
 import org.jmrtd.CardServiceProtocolException
+import org.jmrtd.PassportService
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
@@ -16,7 +20,7 @@ import org.robolectric.annotation.Config
 /**
  * BAC and PACE failures are classified on the chip's status word, read by BSI
  * TR-03110-3 B.14.2, and only an authentication command's word can mean a
- * wrong MRZ. The chains are built with the constructors JMRTD 0.8.8 uses:
+ * wrong MRZ. The chains are built with the constructors JMRTD 0.8.11 uses:
  * BACProtocol throws `CardServiceProtocolException("BAC failed in MUTUAL
  * AUTH", 2, cause)`, and PACEProtocol the same with steps 0 to 4.
  */
@@ -188,6 +192,32 @@ class AccessControlMappingTest {
         }
     }
 
+    /** Answers GET CHALLENGE, then accepts any MUTUAL AUTHENTICATE with 40 bytes that prove nothing. */
+    private class UnprovenChip : CardService() {
+        override fun open() = Unit
+        override fun isOpen() = true
+        override fun getATR() = ByteArray(0)
+        override fun close() = Unit
+        override fun isConnectionLost(e: Exception?) = false
+        override fun transmit(command: CommandAPDU) =
+            ResponseAPDU(ByteArray(if (command.ins == GET_CHALLENGE) 8 else 40) + byteArrayOf(0x90.toByte(), 0))
+    }
+
+    @Test
+    fun `a chip that accepts BAC but does not prove the key is NfcIo, not a wrong MRZ`() {
+        // The chip took the reader's cryptogram, so the MRZ is not in doubt:
+        // it is the chip's own answer that JMRTD refuses. It passes on the
+        // word 9000 as a negative short, which statusWord() leaves out. If it
+        // ever arrives as a positive one, this fails, and the mapper must
+        // learn that 9000 is not a refusal.
+        val service = PassportService(UnprovenChip(), 256, 223, 223, false, true)
+        val refusal = assertThrows(CardServiceProtocolException::class.java) {
+            service.doBAC(BACKey("L898902C3", "740812", "120415"))
+        }
+        val mapped = accessControlFailure(AccessProtocol.BAC, refusal).toPassportReadException()
+        assertTrue(mapped.javaClass.simpleName, mapped is PassportReadException.NfcIo)
+    }
+
     @Test
     fun `PACE failing at JMRTD's step 0 is described as key derivation`() {
         val failed = accessControlFailure(
@@ -198,5 +228,9 @@ class AccessControlMappingTest {
         ).toPassportReadException()
         assertTrue(failed is PassportReadException.PaceFailed)
         assertTrue(failed.technicalDetails.orEmpty().contains("PACE step 0: key derivation from the MRZ"))
+    }
+
+    private companion object {
+        const val GET_CHALLENGE = 0x84
     }
 }

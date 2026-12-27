@@ -31,9 +31,9 @@ espressoCore = "3.7.0"
 robolectric = "4.14.1"
 
 # Passport reading stack
-bouncycastle = "1.86"
-jmrtd = "0.8.8"
-scuba = "0.0.26"
+bouncycastle = "1.87"
+jmrtd = "0.8.11"
+scuba = "0.1.2"
 certCvc = "1.4.13"
 jnbis = "2.0.2"
 # 1.1.0 requires compileSdk 37; revisit when compileSdk reaches 37.
