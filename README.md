@@ -207,8 +207,8 @@ looks like, and what to check first when one fails.
 ## Limitations
 
 - **TD3 passports only.** No TD1 or TD2 identity cards.
-- **Six countries have no trust anchor** in the bundled CSCA list — `GH`, `ID`,
-  `IR`, `KZ`, `NG`, `YE` — so their passports will fail passive authentication.
+- **Five countries have no trust anchor** in the bundled CSCA list — `GH`, `IR`,
+  `KZ`, `NG`, `YE` — so their passports will fail passive authentication.
   See [NOTICE.md](NOTICE.md).
 - **Most data groups have never been read from a real passport.** DG4 (iris)
   is not read at all, nor is DG3 (fingerprints): both need Terminal

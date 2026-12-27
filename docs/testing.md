@@ -78,7 +78,7 @@ With two passports to hand, it is easy to enter one's details and present the
 other.
 
 **If the chip reads but passive authentication fails**, check that the issuing
-country has a trust anchor before suspecting the code: six countries are
+country has a trust anchor before suspecting the code: five countries are
 missing from the bundled list. See [NOTICE.md](../NOTICE.md).
 
 **Timings vary by about ±0.5 s from run to run.** Measure several reads,

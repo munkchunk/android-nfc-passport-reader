@@ -131,10 +131,10 @@ before trusting a new snapshot is worthwhile.
 BSI republishes roughly monthly. There is no automation in this repository yet;
 refreshing is a manual run of the script followed by a device test.
 
-**Known gap.** Six countries have **no trust anchor** in the BSI list, so their
+**Known gap.** Five countries have **no trust anchor** in the BSI list, so their
 passports will fail passive authentication:
 
-`GH`, `ID`, `IR`, `KZ`, `NG`, `YE`
+`GH`, `IR`, `KZ`, `NG`, `YE`
 
 Closing the gap means sourcing those anchors from a second named source, most
 likely the ICAO PKD master list. Every bundled certificate comes from one
