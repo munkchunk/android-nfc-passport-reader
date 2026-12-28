@@ -1,11 +1,21 @@
 package io.github.munkchunk.passportreader.utils
 
+import org.bouncycastle.asn1.ASN1Encodable
+import org.bouncycastle.asn1.ASN1Integer
+import org.bouncycastle.asn1.ASN1ObjectIdentifier
+import org.bouncycastle.asn1.DERNull
+import org.bouncycastle.asn1.DERSequence
+import org.bouncycastle.asn1.DERSet
+import org.bouncycastle.asn1.x509.AlgorithmIdentifier
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.jmrtd.lds.ChipAuthenticationInfo
 import org.jmrtd.lds.ChipAuthenticationPublicKeyInfo
 import org.jmrtd.lds.SecurityInfo
 import org.jmrtd.lds.icao.DG14File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.math.BigInteger
@@ -60,8 +70,8 @@ class ChipAuthenticationPlanTest {
         assertEquals(listOf(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_256), byKeyId.getValue(2).protocolOids)
         // JMRTD re-encodes EC keys with explicit domain parameters, as ICAO
         // requires for Chip Authentication, so compare the point itself.
-        assertEquals(ecKey.point(), byKeyId.getValue(1).publicKey.point())
-        assertEquals(otherEcKey.point(), byKeyId.getValue(2).publicKey.point())
+        assertEquals(ecKey.point(), checkNotNull(byKeyId.getValue(1).publicKey).point())
+        assertEquals(otherEcKey.point(), checkNotNull(byKeyId.getValue(2).publicKey).point())
     }
 
     @Test
@@ -124,6 +134,93 @@ class ChipAuthenticationPlanTest {
     }
 
     @Test
+    fun `a key's declared protocols are tried strongest first`() {
+        // §8.5: a reader SHOULD use AES where the chip supports 3DES and AES.
+        val strongestFirst = listOf(
+            SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_256,
+            SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_192,
+            SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128,
+            SecurityInfo.ID_CA_ECDH_3DES_CBC_CBC,
+        )
+        for (offered in listOf(strongestFirst, strongestFirst.reversed())) {
+            val plan = chipAuthenticationPlan(offered.map { info(it) } + ecdhKey())
+            assertEquals(strongestFirst, plan.single().protocolOids)
+        }
+    }
+
+    @Test
+    fun `DH protocols are ordered as ECDH ones are`() {
+        val key = ChipAuthenticationPublicKeyInfo(SecurityInfo.ID_PK_DH, dhKey, null)
+        val plan = chipAuthenticationPlan(
+            listOf(info(SecurityInfo.ID_CA_DH_3DES_CBC_CBC), info(SecurityInfo.ID_CA_DH_AES_CBC_CMAC_128), key)
+        )
+        assertEquals(
+            listOf(SecurityInfo.ID_CA_DH_AES_CBC_CMAC_128, SecurityInfo.ID_CA_DH_3DES_CBC_CBC),
+            plan.single().protocolOids
+        )
+    }
+
+    @Test
+    fun `a key with AES is tried before a key with only 3DES`() {
+        val infos = listOf(
+            info(SecurityInfo.ID_CA_ECDH_3DES_CBC_CBC, keyId = 1),
+            info(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128, keyId = 2),
+            ecdhKey(ecKey, keyId = 1),
+            ecdhKey(otherEcKey, keyId = 2),
+        )
+        for (order in listOf(infos, infos.reversed())) {
+            assertEquals(listOf(2, 1), chipAuthenticationPlan(order).map { it.keyId?.toInt() })
+        }
+    }
+
+    @Test
+    fun `keys equally strong are tried by keyId, as numbers`() {
+        val infos = listOf(
+            info(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128, keyId = 200),
+            info(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128, keyId = 3),
+            ecdhKey(ecKey, keyId = 200),
+            ecdhKey(otherEcKey, keyId = 3),
+        )
+        for (order in listOf(infos, infos.reversed())) {
+            assertEquals(listOf(3, 200), chipAuthenticationPlan(order).map { it.keyId?.toInt() })
+        }
+    }
+
+    @Test
+    fun `a key that cannot be decoded is planned without one`() {
+        val spki = SubjectPublicKeyInfo.getInstance(ecKey.encoded)
+        val offCurve = spki.publicKeyData.bytes.also { it[it.lastIndex] = (it.last().toInt() xor 1).toByte() }
+        val undecodable = mapOf(
+            "off the curve" to SubjectPublicKeyInfo(spki.algorithm, offCurve),
+            "no parameters" to SubjectPublicKeyInfo(
+                AlgorithmIdentifier(spki.algorithm.algorithm, DERNull.INSTANCE), spki.publicKeyData.bytes
+            ),
+        )
+        for ((name, key) in undecodable) {
+            val dg14 = dg14(caInfo(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128), keyInfo(key))
+            val planned = chipAuthenticationPlan(dg14.securityInfos).single()
+            assertNull(name, planned.publicKey)
+            assertTrue(name, planned.declared)
+        }
+    }
+
+    @Test
+    fun `a key that cannot be decoded does not cost the others`() {
+        val spki = SubjectPublicKeyInfo.getInstance(ecKey.encoded)
+        val noParameters = AlgorithmIdentifier(spki.algorithm.algorithm, DERNull.INSTANCE)
+        val dg14 = dg14(
+            caInfo(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_256, keyId = 1),
+            caInfo(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128, keyId = 2),
+            keyInfo(SubjectPublicKeyInfo(noParameters, spki.publicKeyData.bytes), keyId = 1),
+            keyInfo(spki, keyId = 2),
+        )
+        val plan = chipAuthenticationPlan(dg14.securityInfos)
+        assertEquals(listOf(1, 2), plan.map { it.keyId?.toInt() })
+        assertNull(plan[0].publicKey)
+        assertEquals(ecKey.point(), checkNotNull(plan[1].publicKey).point())
+    }
+
+    @Test
     fun `no public key means nothing to try`() {
         assertTrue(chipAuthenticationPlan(listOf(info(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128))).isEmpty())
         assertTrue(chipAuthenticationPlan(emptyList()).isEmpty())
@@ -139,12 +236,30 @@ class ChipAuthenticationPlanTest {
         assertTrue(key.declared)
         assertEquals(listOf(SecurityInfo.ID_CA_ECDH_AES_CBC_CMAC_128), key.protocolOids)
         assertEquals(SecurityInfo.ID_PK_ECDH, key.publicKeyOid)
+        assertNotNull(key.publicKey)
     }
+
+    /** DG14 from its bytes, for keys JMRTD's own constructors would not build. */
+    private fun dg14(vararg infos: ASN1Encodable): DG14File {
+        val content = DERSet(infos).encoded
+        val length = byteArrayOf(0x82.toByte(), (content.size shr Byte.SIZE_BITS).toByte(), content.size.toByte())
+        return DG14File((byteArrayOf(DG14_TAG) + length + content).inputStream())
+    }
+
+    private fun caInfo(protocol: String, keyId: Long? = null) = DERSequence(
+        listOfNotNull(ASN1ObjectIdentifier(protocol), ASN1Integer(1), keyId?.let(::ASN1Integer)).toTypedArray()
+    )
+
+    private fun keyInfo(key: SubjectPublicKeyInfo, keyId: Long? = null) = DERSequence(
+        listOfNotNull(ASN1ObjectIdentifier(SecurityInfo.ID_PK_ECDH), key, keyId?.let(::ASN1Integer)).toTypedArray()
+    )
 
     private fun PublicKey.point() = (this as ECPublicKey).w
 
     private companion object {
         /** A size the JDK has built-in parameters for, so no generation cost. */
         const val DH_BITS = 2048
+
+        const val DG14_TAG: Byte = 0x6E
     }
 }
