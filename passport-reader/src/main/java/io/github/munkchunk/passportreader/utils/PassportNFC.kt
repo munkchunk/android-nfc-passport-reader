@@ -607,11 +607,16 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         NfcLog.d(CHIP_AUTH, "DG14 SecurityInfos: " + dg14File.securityInfos.joinToString { it.javaClass.simpleName })
         val attempts = plan.flatMap { key ->
             val publicKey = key.publicKey
-            if (publicKey == null) {
-                NfcLog.w(CHIP_AUTH, "Key ${key.keyId} in DG14 could not be decoded, so it is not tried")
-                emptyList()
-            } else {
-                key.protocolOids.map { protocolOid -> Triple(key, publicKey, protocolOid) }
+            when {
+                publicKey == null -> {
+                    NfcLog.w(CHIP_AUTH, "Key ${key.keyId} in DG14 could not be decoded, so it is not tried")
+                    emptyList()
+                }
+                !isSafeForKeyAgreement(publicKey) -> {
+                    NfcLog.w(CHIP_AUTH, "Key ${key.keyId} in DG14 is not a safe DH key, so it is not tried")
+                    emptyList()
+                }
+                else -> key.protocolOids.map { protocolOid -> Triple(key, publicKey, protocolOid) }
             }
         }
         for ((index, attempt) in attempts.withIndex()) {
