@@ -154,8 +154,9 @@ specification's own two-entry example.
 ### PACE-CAM
 
 PACE with Chip Authentication Mapping combines access control with proof that
-the chip is genuine (ICAO 9303-11 §4.4.3.5). During PACE the chip sends a
-number only it can compute, because computing it needs the chip's private key.
+the chip is genuine (ICAO 9303-11 §4.4.3.5). Where a chip offers it, it is tried
+before any other kind of PACE. During PACE the chip sends a number only it can
+compute, because computing it needs the chip's private key.
 The library checks that number against the chip's public key, which it reads
 from EF.CardSecurity. It trusts that key only if EF.CardSecurity's signature
 verifies and chains to a trusted CSCA.

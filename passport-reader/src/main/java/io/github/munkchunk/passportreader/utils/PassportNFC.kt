@@ -504,19 +504,23 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     }
 
     /**
-     * Runs PACE with each protocol EF.CardAccess offered, in order, until one
-     * succeeds.
+     * Runs PACE with the variants EF.CardAccess offered, in the order
+     * [paceVariantsToTry] gives, until one succeeds.
      *
      * @throws AccessControlException when PACE could not be completed.
      */
     private fun doPACE(ps: PassportService, mrzInfo: MRZInfo, paceInfos: List<PACEInfo>): PACEResult {
-        NfcLog.d(PACE, "starting, ${paceInfos.size} variant(s) to try")
+        val variants = paceVariantsToTry(paceInfos)
+        NfcLog.d(PACE, "starting, ${variants.size} of ${paceInfos.size} variant(s) to try")
+        (paceInfos - variants.toSet()).forEach {
+            NfcLog.w(PACE, "cannot run, so not tried: ${it.protocolOIDString}, parameter ID ${it.parameterId}")
+        }
 
         val bacKey = BACKey(mrzInfo.documentNumber, mrzInfo.dateOfBirth, mrzInfo.dateOfExpiry)
         val paceKeySpec = PACEKeySpec.createMRZKey(bacKey)
         var lastFailure: Throwable? = null
 
-        for ((index, paceInfo) in paceInfos.withIndex()) {
+        for ((index, paceInfo) in variants.withIndex()) {
             if (index > 0) {
                 // Let the card reset between protocols.
                 Thread.sleep(timingConfig.paceInterProtocolDelayMs)

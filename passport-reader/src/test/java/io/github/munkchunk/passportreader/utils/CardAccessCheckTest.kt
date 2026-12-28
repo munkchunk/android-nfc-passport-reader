@@ -61,6 +61,15 @@ class CardAccessCheckTest {
         assertMismatch(cardAccessCheck(signed = listOf(gm), offered = listOf(gmOnBrainpool), used = gmOnBrainpool))
     }
 
+    /** A variant this reader cannot run is left out of the attempts, but the chip still offered it. */
+    @Test
+    fun `a signed variant that cannot run counts as offered`() {
+        val cannotRun = PACEInfo("0.4.0.127.0.7.2.2.4.4.4", 2, 10)
+        val offered = listOf(cannotRun, gm)
+        assertEquals(listOf(gm), paceVariantsToTry(offered))
+        assertEquals(CardAccessCheck.Matches, cardAccessCheck(signed = offered, offered = offered, used = gm))
+    }
+
     /** EF.CardAccess may carry more than DG14 lists; only the signed list is binding. */
     @Test
     fun `extra variants offered beyond DG14 are allowed if not used`() {
