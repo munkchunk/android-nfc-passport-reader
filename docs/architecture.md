@@ -76,7 +76,7 @@ flowchart TD
 | `trust/` | `CscaTrustStore` and the loader for the bundled CSCA certificates |
 | `crypto/` | The BouncyCastle provider every `getInstance` call is given |
 | `mapping/` | Conversion from JMRTD, SCUBA and X.509 types into the library's own |
-| `utils/` | The chip read itself, and the pure decisions around it (which chip-authentication keys are safe and which to try first, which terminal credentials, when PACE retries) |
+| `utils/` | The chip read itself, and the pure decisions around it (which chip-authentication keys are safe and which to try first, which terminal credentials, which PACE variants to try and when to retry) |
 
 Public API lives in `data/`, `model/`, `reader/`, `timing/` and `trust/`, plus
 `NfcPassportReader`. Everything else is `internal`. The API is recorded in
@@ -110,8 +110,9 @@ rather than 223 bytes). After a stabilisation delay, EF.CardAccess is read
 again for its PACEInfos.
 
 **4. Authenticate** (`ReadStage.Authenticating`). With PACEInfos, PACE is
-tried with each offered variant in turn, retrying a
-variant only when the failure's status word says a retry could help
+tried with each offered variant that can run (`PaceVariants`): PACE-CAM first,
+then the integrated and the generic mapping, ECDH before DH, strongest cipher
+first. A variant is retried only when its failure says a retry could help
 (`PaceRetry`). Without them, BAC. For PACE-CAM, EF.CardSecurity is read at this
 point, since it lives outside the passport application.
 
