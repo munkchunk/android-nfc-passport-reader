@@ -76,7 +76,7 @@ flowchart TD
 | `trust/` | `CscaTrustStore` and the loader for the bundled CSCA certificates |
 | `crypto/` | The BouncyCastle provider every `getInstance` call is given |
 | `mapping/` | Conversion from JMRTD, SCUBA and X.509 types into the library's own |
-| `utils/` | The chip read itself, and the pure decisions around it (which chip-authentication key to try, which terminal credentials, when PACE retries) |
+| `utils/` | The chip read itself, and the pure decisions around it (which chip-authentication keys are safe and which to try first, which terminal credentials, when PACE retries) |
 
 Public API lives in `data/`, `model/`, `reader/`, `timing/` and `trust/`, plus
 `NfcPassportReader`. Everything else is `internal`. The API is recorded in

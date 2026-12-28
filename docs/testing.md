@@ -20,7 +20,7 @@ Unit tests cover what can be tested away from a chip:
   against ICAO 9303-11 Appendix I; EF.CardAccess against DG14; DG2 face
   details in both encodings; parcelling at API 29 and 33;
   data-group mapping and DG16 parsing; error classification from observed
-  exception chains; when PACE retries; chip-authentication key choice;
+  exception chains; when PACE retries; chip-authentication key choice and safety;
   terminal credentials; CSCA loading; file and picture size limits, with
   files served by a simulated chip through JMRTD's own reader; which images
   are decoded, including a forger's face under a document signer of their
