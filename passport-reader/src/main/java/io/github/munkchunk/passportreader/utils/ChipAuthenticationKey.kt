@@ -10,13 +10,17 @@ import java.security.PublicKey
  * One of the chip's Chip Authentication keys and the protocols to try it
  * with, in order.
  *
+ * [publicKey] is null when the key in DG14 could not be decoded: off its curve,
+ * for one. The chip still offered Chip Authentication, but there is nothing to
+ * try it with.
+ *
  * [declared] is true when the protocols come from a ChipAuthenticationInfo,
  * false when they had to be inferred from the key's type.
  */
 internal data class ChipAuthenticationKey(
     val keyId: BigInteger?,
     val publicKeyOid: String,
-    val publicKey: PublicKey,
+    val publicKey: PublicKey?,
     val protocolOids: List<String>,
     val declared: Boolean,
 )
@@ -37,9 +41,14 @@ internal data class ChipAuthenticationKey(
  * A failed attempt leaves secure messaging as it was (§6.2.2), so trying
  * the next is safe.
  *
- * Keys with declared protocols come first. The caller stops at the first
- * success: a successful Chip Authentication restarts secure messaging with
- * new keys, so it must not run again.
+ * The order is this library's, because DG14File returns a set and keeps no
+ * order of its own. A key's declared protocols go strongest first, as §8.5 asks
+ * a reader to prefer AES. Keys go by their strongest declared protocol, so that
+ * a 3DES key is not used while an AES one is there, then by keyId. Keys with
+ * only inferred protocols come last.
+ *
+ * The caller stops at the first success: a successful Chip Authentication
+ * restarts secure messaging with new keys, so it must not run again.
  */
 internal fun chipAuthenticationPlan(securityInfos: Collection<SecurityInfo>): List<ChipAuthenticationKey> {
     val infos = securityInfos.filterIsInstance<ChipAuthenticationInfo>()
@@ -48,7 +57,7 @@ internal fun chipAuthenticationPlan(securityInfos: Collection<SecurityInfo>): Li
             val agreement = keyAgreement(key.objectIdentifier) ?: return@mapNotNull null
             val matching = infos
                 .filter { keyAgreementOfProtocol(it.objectIdentifier) == agreement && keyIdsAgree(it.keyId, key.keyId) }
-            val declared = matching.map { it.objectIdentifier }.distinct()
+            val declared = matching.map { it.objectIdentifier }.distinct().sortedByDescending(::strength)
             ChipAuthenticationKey(
                 // A key without its own keyId takes its info's: the chip may expect it.
                 keyId = key.keyId ?: matching.mapNotNull { it.keyId }.distinct().singleOrNull(),
@@ -58,8 +67,16 @@ internal fun chipAuthenticationPlan(securityInfos: Collection<SecurityInfo>): Li
                 declared = declared.isNotEmpty(),
             )
         }
-        .sortedByDescending { it.declared }
+        .sortedWith(
+            compareByDescending<ChipAuthenticationKey> { it.declared }
+                .thenByDescending { strength(it.protocolOids.first()) }
+                .thenBy(nullsLast()) { it.keyId }
+        )
 }
+
+/** How strong a protocol's cipher is, for ordering: 3DES, then AES-128, -192 and -256. */
+private fun strength(protocolOid: String): Int =
+    INFERRED_PROTOCOLS.values.maxOf { it.indexOf(protocolOid) }
 
 private fun keyIdsAgree(a: BigInteger?, b: BigInteger?): Boolean = a == null || b == null || a == b
 
@@ -80,7 +97,7 @@ private fun keyAgreementOfProtocol(protocolOid: String): String? = when (protoco
 private const val DH = "DH"
 private const val ECDH = "ECDH"
 
-/** ICAO 9303-11 Tables 5 and 6, 3DES first. */
+/** ICAO 9303-11 Tables 5 and 6, weakest cipher first: [strength] reads the order. */
 private val INFERRED_PROTOCOLS = mapOf(
     DH to listOf(
         SecurityInfo.ID_CA_DH_3DES_CBC_CBC,

@@ -605,16 +605,24 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     private fun doChipAuthentication(ps: PassportService, dg14File: DG14File): EACCAResult? {
         val plan = chipAuthenticationPlan(dg14File.securityInfos)
         NfcLog.d(CHIP_AUTH, "DG14 SecurityInfos: " + dg14File.securityInfos.joinToString { it.javaClass.simpleName })
-        val attempts = plan.flatMap { key -> key.protocolOids.map { protocolOid -> key to protocolOid } }
+        val attempts = plan.flatMap { key ->
+            val publicKey = key.publicKey
+            if (publicKey == null) {
+                NfcLog.w(CHIP_AUTH, "Key ${key.keyId} in DG14 could not be decoded, so it is not tried")
+                emptyList()
+            } else {
+                key.protocolOids.map { protocolOid -> Triple(key, publicKey, protocolOid) }
+            }
+        }
         for ((index, attempt) in attempts.withIndex()) {
-            val (key, protocolOid) = attempt
+            val (key, publicKey, protocolOid) = attempt
             val source = if (key.declared) "declared" else "inferred"
             NfcLog.i(
                 CHIP_AUTH,
                 "CA attempt #${index + 1}: keyId ${key.keyId}, $source $protocolOid, key ${key.publicKeyOid}"
             )
             try {
-                val result = ps.doEACCA(key.keyId, protocolOid, key.publicKeyOid, key.publicKey)
+                val result = ps.doEACCA(key.keyId, protocolOid, key.publicKeyOid, publicKey)
                 NfcLog.i(CHIP_AUTH, "Chip Authentication succeeded on attempt #${index + 1}")
                 return result
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
