@@ -6,6 +6,8 @@ public final class io/github/munkchunk/passportreader/NfcPassportReader {
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public final fun isNfcAvailable ()Z
 	public final fun isNfcEnabled ()Z
+	public final fun readPassport-BWLJW6A (Landroid/nfc/Tag;Lio/github/munkchunk/passportreader/mrz/MrzKey;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public static synthetic fun readPassport-BWLJW6A$default (Lio/github/munkchunk/passportreader/NfcPassportReader;Landroid/nfc/Tag;Lio/github/munkchunk/passportreader/mrz/MrzKey;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 	public final fun readPassport-hUnOzRk (Landroid/nfc/Tag;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public static synthetic fun readPassport-hUnOzRk$default (Lio/github/munkchunk/passportreader/NfcPassportReader;Landroid/nfc/Tag;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;ILjava/lang/Object;)Ljava/lang/Object;
 }
@@ -799,6 +801,60 @@ public final class io/github/munkchunk/passportreader/model/error/PassportReadEx
 	public fun getTitleRes ()I
 }
 
+public final class io/github/munkchunk/passportreader/mrz/MrzKey {
+	public static final field Companion Lio/github/munkchunk/passportreader/mrz/MrzKey$Companion;
+	public static final field MAX_DOCUMENT_NUMBER_LENGTH I
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDateOfBirth ()Ljava/lang/String;
+	public final fun getDateOfExpiry ()Ljava/lang/String;
+	public final fun getDocumentNumber ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class io/github/munkchunk/passportreader/mrz/MrzKey$Companion {
+	public final fun dateOfBirthProblem (Ljava/lang/String;)Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public final fun dateOfExpiryProblem (Ljava/lang/String;)Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public final fun documentNumberProblem (Ljava/lang/String;)Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+}
+
+public abstract class io/github/munkchunk/passportreader/mrz/MrzKeyException : java/lang/IllegalArgumentException {
+	public synthetic fun <init> (Ljava/lang/String;Lkotlin/jvm/internal/DefaultConstructorMarker;)V
+}
+
+public final class io/github/munkchunk/passportreader/mrz/MrzKeyException$DateOfBirth : io/github/munkchunk/passportreader/mrz/MrzKeyException {
+	public final fun getProblem ()Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+}
+
+public final class io/github/munkchunk/passportreader/mrz/MrzKeyException$DateOfExpiry : io/github/munkchunk/passportreader/mrz/MrzKeyException {
+	public final fun getProblem ()Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+}
+
+public final class io/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem : java/lang/Enum {
+	public static final field DAY_OUT_OF_RANGE Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public static final field MONTH_OUT_OF_RANGE Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public static final field NOT_DIGITS Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public static final field WRONG_LENGTH Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+	public static fun values ()[Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DateProblem;
+}
+
+public final class io/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumber : io/github/munkchunk/passportreader/mrz/MrzKeyException {
+	public final fun getProblem ()Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+}
+
+public final class io/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem : java/lang/Enum {
+	public static final field EMPTY Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+	public static final field INVALID_CHARACTER Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+	public static final field LEADING_FILLER Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+	public static final field TOO_LONG Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+	public static fun values ()[Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
+}
+
 public final class io/github/munkchunk/passportreader/reader/NfcPassportReaderManager {
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;)V
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
@@ -814,6 +870,7 @@ public final class io/github/munkchunk/passportreader/reader/NfcPassportReaderMa
 	public final fun isNfcEnabled ()Z
 	public final fun isScanningNow ()Z
 	public final fun onNfcTagDetected (Landroid/nfc/Tag;)V
+	public final fun readPassport (Lio/github/munkchunk/passportreader/mrz/MrzKey;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun readPassport (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 	public final fun resetTiming ()V
 	public final fun retryAfterError (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;

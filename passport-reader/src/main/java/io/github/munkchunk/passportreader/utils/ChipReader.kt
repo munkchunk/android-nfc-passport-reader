@@ -20,11 +20,11 @@ import io.github.munkchunk.passportreader.timing.NfcReadTimingConfig
 import io.github.munkchunk.passportreader.trust.CscaTrustStore
 import net.sf.scuba.smartcards.CardService
 import net.sf.scuba.smartcards.CardServiceException
+import io.github.munkchunk.passportreader.mrz.MrzKey
 import org.jmrtd.PassportService
 import org.jmrtd.lds.CardAccessFile
 import org.jmrtd.lds.icao.DG2File
 import org.jmrtd.lds.icao.DG3File
-import org.jmrtd.lds.icao.MRZInfo
 import java.io.IOException
 
 /**
@@ -46,7 +46,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
      */
     fun read(
         tag: Tag,
-        mrzInfo: MRZInfo,
+        mrzKey: MrzKey,
         trustStore: CscaTrustStore,
         timingConfig: NfcReadTimingConfig,
         onStage: (ReadStage) -> Unit,
@@ -69,7 +69,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             // - Step 1: Nonce exchange (RF unstable)
             // - Step 2: Nonce mapping (crypto not initialized)
             Thread.sleep(timingConfig.cardStabilizationMs)
-            val chip = PassportNFC(service, trustStore, mrzInfo, session.second, timingConfig, onStage)
+            val chip = PassportNFC(service, trustStore, mrzKey, session.second, timingConfig, onStage)
             onStage(ReadStage.Verifying)
             // Populates chip.verificationState, which becomes the report below.
             chip.verifySecurity()

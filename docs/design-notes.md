@@ -176,10 +176,19 @@ CHALLENGE, before any key is used, is not. The same `0x6982` on a file read
 means secure messaging is not in place and is `NfcIo`, so authentication
 failures are wrapped (`AccessControlException`) to keep the two apart.
 
-**JMRTD's refusal of a malformed MRZ field names the value**, for instance the
-offending character. Every place that builds a key from user input discards
-the refusal and reports `WrongMrz` with no cause, so nothing of the MRZ
-reaches a message or log.
+**MRZ fields are checked before anything is sent.** `MrzKey` takes upper case
+letters, digits and `<` only, and refuses the rest rather than correcting it,
+so what reaches the chip is what the app showed the user. A space in the
+printed document number is typed as `<`, as the MRZ writes it. Numbers longer
+than nine characters are taken whole, with the check digit over the whole
+number (ICAO 9303-11 Appendix D.2). A year, month or day of birth that is
+unknown is `<<` (ICAO 9303-3 §4.8), and a month or day of birth may also be
+`00`, because a key that does not match the printed MRZ opens nothing.
+
+**No refusal of an MRZ field names its value.** `MrzKeyException` gives the
+field and the reason. JMRTD's own refusals quote what they refuse, so one that
+is thrown while a key is built is discarded, and nothing of the MRZ reaches a
+message or a log that way.
 
 **DG3 and DG4 are never requested without Terminal Authentication.** They need
 a terminal certificate from the issuing state. A chip refuses them, and some
