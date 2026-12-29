@@ -47,7 +47,7 @@ sealed class PassportReadException(
             }
         }
 
-    /** MRZ (passportNumber/DOB/expiry) is wrong - BAC refused. */
+    /** The MRZ fields are wrong: the chip refused the key made from them, or a field cannot be one from an MRZ. */
     class WrongMrz(
         message: String? = null,
         cause: Throwable? = null

@@ -8,9 +8,12 @@ import io.github.munkchunk.passportreader.model.BiometricEncoding
 import io.github.munkchunk.passportreader.model.ChipImage
 import io.github.munkchunk.passportreader.model.Sex
 import io.github.munkchunk.passportreader.model.error.PassportReadException
+import io.github.munkchunk.passportreader.mrz.MrzKey
+import io.github.munkchunk.passportreader.mrz.MrzKeyException
 import io.github.munkchunk.passportreader.utils.ImageDecoder
 import io.github.munkchunk.passportreader.utils.ImageGate
 import net.sf.scuba.data.Gender
+import org.jmrtd.BACKey
 import org.jmrtd.cbeff.BiometricDataBlock
 import org.jmrtd.lds.icao.DG11File
 import org.jmrtd.lds.icao.DG12File
@@ -62,27 +65,19 @@ internal fun MRZInfo.toPersonDetails() = PersonDetails(
     sex = genderCode.toSex(),
 )
 
+/** JMRTD's key for BAC, and for PACE through PACEKeySpec. It pads a short document number itself. */
+internal fun MrzKey.toBacKey() = BACKey(documentNumber, dateOfBirth, dateOfExpiry)
+
 /**
- * The MRZInfo BAC and PACE derive their key from: document number, date of
- * birth and date of expiry. The other fields are placeholders; the chip's DG1
- * supplies the real ones.
+ * The key for a read given as three strings.
  *
- * JMRTD refuses a character outside the MRZ set - a space, a slash - in any
- * of the three fields with an IllegalStateException whose cause names the
- * character, and a document number too long for the MRZ with "Argument too
- * wide (28 > 9)". Nothing of either is kept: it would reach the screen as an
- * Unknown error, the logs and any error reporter. A date's length is not
- * checked here; BACKey refuses a wrong one during the read, as a wrong MRZ.
- *
- * @throws PassportReadException.WrongMrz with no cause, if JMRTD refuses any field.
+ * @throws PassportReadException.WrongMrz if a field is refused. Its cause is the
+ *   [MrzKeyException], which names the field and the reason but not the value.
  */
-internal fun bacKeyMrzInfo(documentNumber: String, dateOfBirth: String, dateOfExpiry: String): MRZInfo = try {
-    MRZInfo.createTD3MRZInfo(
-        "P", "XXX", "", "", documentNumber, "XXX", dateOfBirth, Gender.UNSPECIFIED, dateOfExpiry, ""
-    )
-} catch (@Suppress("TooGenericExceptionCaught", "SwallowedException") e: Exception) {
-    // Deliberately broad and deliberately dropped: see above.
-    throw PassportReadException.WrongMrz(message = "MRZ refused before reading: ${e.javaClass.simpleName}")
+internal fun mrzKeyOrWrongMrz(documentNumber: String, dateOfBirth: String, dateOfExpiry: String): MrzKey = try {
+    MrzKey(documentNumber, dateOfBirth, dateOfExpiry)
+} catch (e: MrzKeyException) {
+    throw PassportReadException.WrongMrz(message = "MRZ refused before reading. ${e.message}", cause = e)
 }
 
 internal fun DG11File.toAdditionalPersonDetails(gate: ImageGate) = AdditionalPersonDetails(

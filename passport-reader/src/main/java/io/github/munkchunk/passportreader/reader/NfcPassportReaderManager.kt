@@ -9,6 +9,8 @@ import android.os.Bundle
 import android.os.SystemClock
 import io.github.munkchunk.passportreader.NfcPassportReader
 import io.github.munkchunk.passportreader.data.Passport
+import io.github.munkchunk.passportreader.mapping.mrzKeyOrWrongMrz
+import io.github.munkchunk.passportreader.mrz.MrzKey
 import io.github.munkchunk.passportreader.model.error.NfcErrorReporter
 import io.github.munkchunk.passportreader.timing.NfcReadTimingConfig
 import io.github.munkchunk.passportreader.model.error.PassportReadException
@@ -137,19 +139,34 @@ class NfcPassportReaderManager(
     }
     
     /**
-     * Main entry point: read passport using MRZ data.
+     * Waits for a passport and reads it.
      *
      * ReaderMode is enabled before the wait for a tag, a settle delay follows
      * detection, and ReaderMode stays enabled after an error until
      * [stopReading], so a retry needs no button press.
+     *
+     * @param key the MRZ fields the chip's access key comes from
+     * @throws PassportReadException saying why the read failed.
+     */
+    suspend fun readPassport(key: MrzKey): Passport = readPassportWith { key }
+
+    /**
+     * As the read that takes an [MrzKey], with the key's three fields as
+     * strings. One that [MrzKey] refuses is a [PassportReadException.WrongMrz],
+     * without waiting for a passport.
      */
     suspend fun readPassport(
         passportNumber: String,
         dateOfBirth: String,
         expiryDate: String
-    ): Passport = withContext(Dispatchers.IO) {
+    ): Passport = readPassportWith { mrzKeyOrWrongMrz(passportNumber, dateOfBirth, expiryDate) }
+
+    /** [makeKey] runs inside the read, so that a refused field is published as an error state like any other. */
+    private suspend fun readPassportWith(makeKey: () -> MrzKey): Passport = withContext(Dispatchers.IO) {
         readMutex.withLock {
             try {
+                val key = makeKey()
+
                 // === PHASE 1: INITIALIZATION ===
                 currentReadState = NfcReadState.Initializing
                 NfcLog.d(TAG, "🔵 NFC read starting: Initializing")
@@ -254,7 +271,7 @@ class NfcPassportReaderManager(
                 NfcLog.d(TAG, "🔵 NFC read state: Reading")
                 
                 val passport = passportReader
-                    .readPassport(tag, passportNumber, dateOfBirth, expiryDate) { stage ->
+                    .readPassport(tag, key) { stage ->
                         NfcLog.d(TAG, "🔵 Read stage: $stage")
                         currentReadState = NfcReadState.Reading(stage)
                     }

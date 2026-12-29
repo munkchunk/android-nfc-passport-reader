@@ -19,6 +19,7 @@ Unit tests cover what can be tested away from a chip:
   own key, a chip showing different files to different checks); PACE-CAM
   against ICAO 9303-11 Appendix I; EF.CardAccess against DG14; DG2 face
   details in both encodings; parcelling at API 29 and 33;
+  the MRZ key's checks, and the access keys ICAO 9303-11 gives for its examples;
   data-group mapping and DG16 parsing; error classification from observed
   exception chains; which PACE variants are tried and when they are retried;
   chip-authentication key choice and safety;

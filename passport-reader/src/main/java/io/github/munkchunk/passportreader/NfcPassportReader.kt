@@ -9,7 +9,8 @@ import io.github.munkchunk.passportreader.model.error.NfcErrorReporter
 import io.github.munkchunk.passportreader.model.error.PassportReadException
 import io.github.munkchunk.passportreader.model.error.toPassportReadException
 import io.github.munkchunk.passportreader.trust.CscaCertificates
-import io.github.munkchunk.passportreader.mapping.bacKeyMrzInfo
+import io.github.munkchunk.passportreader.mapping.mrzKeyOrWrongMrz
+import io.github.munkchunk.passportreader.mrz.MrzKey
 import java.io.File
 import io.github.munkchunk.passportreader.utils.ChipReader
 import io.github.munkchunk.passportreader.reader.ReadStage
@@ -40,7 +41,7 @@ import io.github.munkchunk.passportreader.trust.CscaTrustStore
  * ```
  * val reader = NfcPassportReader(context)
  * if (reader.isNfcAvailable() && reader.isNfcEnabled()) {
- *     val result = reader.readPassport(tag, documentNumber, dateOfBirth, dateOfExpiry)
+ *     val result = reader.readPassport(tag, MrzKey(documentNumber, dateOfBirth, dateOfExpiry))
  * }
  * ```
  *
@@ -116,26 +117,18 @@ class NfcPassportReader(
     fun isNfcEnabled(): Boolean = adapter?.isEnabled == true
 
     /**
-     * Read passport chip using NFC tag and MRZ information.
+     * Reads and verifies the chip.
      *
-     * This function:
-     * 1. Sets up CSCA trust store with certificates
-     * 2. Calls ChipReader to read and authenticate the chip
-     * 3. Returns Passport object with all data and verification status
-     *
-     * @param tag The NFC tag detected from the passport chip
-     * @param passportNumber Passport number from MRZ (e.g., "123456789")
-     * @param dateOfBirth Date of birth from MRZ in YYMMDD format (e.g., "900101")
-     * @param expiryDate Expiry date from MRZ in YYMMDD format (e.g., "301231")
+     * @param tag the passport's chip, as Android detected it
+     * @param key the MRZ fields the chip's access key comes from
+     * @param onStage told each stage as the read reaches it
      * @return the passport, or a [PassportReadException] saying why the read
      *   failed. Nothing is thrown except CancellationException when the
      *   caller is cancelled.
      */
     suspend fun readPassport(
         tag: Tag,
-        passportNumber: String,
-        dateOfBirth: String,
-        expiryDate: String,
+        key: MrzKey,
         onStage: (ReadStage) -> Unit = {}
     ): Result<Passport> {
         val trustStoreStartedAt = System.currentTimeMillis()
@@ -143,37 +136,21 @@ class NfcPassportReader(
         val waitedForTrustStore = System.currentTimeMillis() - trustStoreStartedAt
         NfcLog.i("NFC_PERF", "Waited ${waitedForTrustStore}ms for CSCA trust store")
 
-        return readPassportWith(trustStore, tag, passportNumber, dateOfBirth, expiryDate, onStage)
-    }
-
-    private suspend fun readPassportWith(
-        trustStore: CscaTrustStore,
-        tag: Tag,
-        passportNumber: String,
-        dateOfBirth: String,
-        expiryDate: String,
-        onStage: (ReadStage) -> Unit
-    ): Result<Passport> {
         NfcLog.d(TAG, "Read started")
-        NfcLog.personal(TAG) { "MRZ: number=$passportNumber, dob=$dateOfBirth, expiry=$expiryDate" }
+        NfcLog.personal(TAG) { "MRZ: number=${key.documentNumber}, dob=${key.dateOfBirth}, expiry=${key.dateOfExpiry}" }
 
-        // Everything after the MRZ talks to the chip and blocks for seconds, so
-        // it runs on the IO dispatcher. runInterruptible makes cancelling the
-        // caller interrupt the read, rather than leave it running unseen.
+        // The read blocks for seconds, so it runs on the IO dispatcher.
+        // runInterruptible makes cancelling the caller interrupt the read,
+        // rather than leave it running unseen.
         return try {
-            val mrzInfo = bacKeyMrzInfo(passportNumber, dateOfBirth, expiryDate)
             val passport = withContext(Dispatchers.IO) {
                 runInterruptible {
-                    ChipReader(decodeUnverifiedImages).read(tag, mrzInfo, trustStore, timingConfig, onStage)
+                    ChipReader(decodeUnverifiedImages).read(tag, key, trustStore, timingConfig, onStage)
                 }
             }
             NfcLog.d(TAG, "Read finished")
             logSummary(passport)
             Result.success(passport)
-        } catch (e: PassportReadException) {
-            // Only the refused MRZ above: no chip was touched, so nothing to report.
-            NfcLog.w(TAG, e.message.orEmpty())
-            Result.failure(e)
         } catch (e: CancellationException) {
             NfcLog.d(TAG, "Passport read cancelled")
             throw e
@@ -183,6 +160,32 @@ class NfcPassportReader(
             // Deliberately broad: the library's top-level boundary; every failure becomes a PassportReadException.
             failed("GENERAL", e)
         }
+    }
+
+    /**
+     * As the read that takes an [MrzKey], with the key's three fields as
+     * strings. One that [MrzKey] refuses is a [PassportReadException.WrongMrz],
+     * and nothing is sent to the chip.
+     *
+     * @param passportNumber the document number, as [MrzKey.documentNumber]
+     * @param dateOfBirth YYMMDD, as [MrzKey.dateOfBirth]
+     * @param expiryDate YYMMDD, as [MrzKey.dateOfExpiry]
+     */
+    suspend fun readPassport(
+        tag: Tag,
+        passportNumber: String,
+        dateOfBirth: String,
+        expiryDate: String,
+        onStage: (ReadStage) -> Unit = {}
+    ): Result<Passport> {
+        val key = try {
+            mrzKeyOrWrongMrz(passportNumber, dateOfBirth, expiryDate)
+        } catch (e: PassportReadException) {
+            // No chip was touched, so there is nothing for the error reporter.
+            NfcLog.w(TAG, e.message.orEmpty())
+            return Result.failure(e)
+        }
+        return readPassport(tag, key, onStage)
     }
 
     /**

@@ -70,6 +70,7 @@ flowchart TD
 | (root) | `NfcPassportReader`: read a chip from a `Tag` you already have |
 | `reader/` | `NfcPassportReaderManager` (the whole flow), `NfcReadState` and `ReadStage`, adaptive settle timing, per-instance tag hand-off |
 | `timing/` | `NfcReadTimingConfig` and `NfcTimingPresets`: every delay in the library |
+| `mrz/` | `MrzKey`, the checked MRZ fields a chip's access key comes from |
 | `data/` | `Passport` and the details it carries |
 | `model/` | `VerificationReport`, `CheckResult`, `DataGroupHash`, `CertificateDetails`, `DocumentFeatures`, `FaceDetails`, the error types |
 | `verification/` | Passive Authentication, Active Authentication, PACE-CAM's chip proof, and the signature and chain checks they share |
@@ -78,7 +79,7 @@ flowchart TD
 | `mapping/` | Conversion from JMRTD, SCUBA and X.509 types into the library's own |
 | `utils/` | The chip read itself, and the pure decisions around it (which chip-authentication keys are safe and which to try first, which terminal credentials, which PACE variants to try and when to retry) |
 
-Public API lives in `data/`, `model/`, `reader/`, `timing/` and `trust/`, plus
+Public API lives in `data/`, `model/`, `mrz/`, `reader/`, `timing/` and `trust/`, plus
 `NfcPassportReader`. Everything else is `internal`. The API is recorded in
 `passport-reader/api/passport-reader.api`, and `apiCheck` (part of `check`
 and `tools/checks.sh`) fails when it changes (see
@@ -260,7 +261,7 @@ Every failure reaches the caller as a `PassportReadException` subtype:
 
 | Type | Means |
 |---|---|
-| `WrongMrz` | The chip refused the MRZ-derived key |
+| `WrongMrz` | The chip refused the MRZ-derived key, or an MRZ field was malformed |
 | `AuthenticationFailed` | Access was refused for another reason, such as a blocked PACE password |
 | `PaceFailed` | PACE could not be completed, or a variant failed in a way that stops further tries |
 | `TagLost` | The passport left the field |

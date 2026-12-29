@@ -28,6 +28,8 @@ import java.security.GeneralSecurityException
 import java.security.KeyStore
 import java.util.ArrayList
 
+import io.github.munkchunk.passportreader.mapping.toBacKey
+import io.github.munkchunk.passportreader.mrz.MrzKey
 import org.jmrtd.BACKey
 import org.jmrtd.PACEKeySpec
 import org.jmrtd.PassportService
@@ -52,7 +54,6 @@ import org.jmrtd.lds.icao.DG2File
 import org.jmrtd.lds.icao.DG3File
 import org.jmrtd.lds.icao.DG5File
 import org.jmrtd.lds.icao.DG7File
-import org.jmrtd.lds.icao.MRZInfo
 import org.jmrtd.protocol.BACResult
 import org.jmrtd.protocol.EACCAResult
 import org.jmrtd.protocol.PACECAMResult
@@ -72,7 +73,7 @@ import org.jmrtd.protocol.PACEResult
 internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityException::class) constructor(
     private val service: PassportService,
     private val trustStore: CscaTrustStore,
-    mrzInfo: MRZInfo,
+    mrzKey: MrzKey,
     maxBlockSize: Int,
     private val timingConfig: NfcReadTimingConfig = NfcReadTimingConfig(),
     private val onStage: (ReadStage) -> Unit = {},
@@ -149,7 +150,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             service.open()
         }
         val paceResult = try {
-            openSession(service, mrzInfo, maxBlockSize)
+            openSession(service, mrzKey, maxBlockSize)
         } catch (cse: CardServiceException) {
             throw cse
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
@@ -185,7 +186,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         if (features.chipAuthentication == FeatureSupport.NOT_SUPPORTED) {
             verificationState.setCa(CheckVerdict.NOT_PRESENT, "Not offered by this chip", null)
         }
-        doTerminalAuthentication(service, mrzInfo, paceResult, cvca, trustStore.cvcaKeyStores)
+        doTerminalAuthentication(service, mrzKey, paceResult, cvca, trustStore.cvcaKeyStores)
         dg15File = readDg15(DG15 in listed, maxBlockSize)
 
         onStage(ReadStage.ReadingPhoto)
@@ -406,17 +407,17 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      * @return PACE's result, or null when the session was opened with BAC.
      * @throws AccessControlException when PACE or BAC fails.
      */
-    private fun openSession(ps: PassportService, mrzInfo: MRZInfo, maxBlockSize: Int): PACEResult? {
+    private fun openSession(ps: PassportService, mrzKey: MrzKey, maxBlockSize: Int): PACEResult? {
         val paceInfos = paceInfosFromCardAccess(ps, maxBlockSize)
         paceOffered = paceInfos
         onStage(ReadStage.Authenticating)
         if (paceInfos.isEmpty()) {
             ps.sendSelectApplet(false)
-            authenticateWithBac(ps, mrzInfo)
+            authenticateWithBac(ps, mrzKey)
             return null
         }
         features.pace = FeatureSupport.SUPPORTED
-        val result = authenticateWithPace(ps, mrzInfo, paceInfos)
+        val result = authenticateWithPace(ps, mrzKey, paceInfos)
         if (result is PACECAMResult) {
             // In the master file, so read before the eMRTD application is selected.
             cardSecurity = readCardSecurity(ps, maxBlockSize)
@@ -454,10 +455,10 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     }
 
     /** PACE, recorded as the access control used. */
-    private fun authenticateWithPace(ps: PassportService, mrzInfo: MRZInfo, paceInfos: List<PACEInfo>): PACEResult {
+    private fun authenticateWithPace(ps: PassportService, mrzKey: MrzKey, paceInfos: List<PACEInfo>): PACEResult {
         val startedAt = System.currentTimeMillis()
         val result = try {
-            doPACE(ps, mrzInfo, paceInfos)
+            doPACE(ps, mrzKey, paceInfos)
         } catch (ace: AccessControlException) {
             NfcLog.w(TAG, "PACE did not complete: ${ace.message}", ace)
             throw ace
@@ -475,12 +476,12 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     }
 
     /** BAC, recorded as the access control used, then the eMRTD application selected under it. */
-    private fun authenticateWithBac(ps: PassportService, mrzInfo: MRZInfo) {
+    private fun authenticateWithBac(ps: PassportService, mrzKey: MrzKey) {
         features.basicAccessControl = FeatureSupport.SUPPORTED
         val keysTried = mutableListOf<BACKey>()
         try {
-            // Inside the try: BACKey refuses a malformed field with a message naming it.
-            val bacKey = BACKey(mrzInfo.documentNumber, mrzInfo.dateOfBirth, mrzInfo.dateOfExpiry)
+            // Inside the try: BACKey's message, should it refuse a field, names the value.
+            val bacKey = mrzKey.toBacKey()
             keysTried += bacKey
             doBAC(ps, bacKey)
             // The key is the MRZ credential; it must not travel in a reason
@@ -509,14 +510,14 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      *
      * @throws AccessControlException when PACE could not be completed.
      */
-    private fun doPACE(ps: PassportService, mrzInfo: MRZInfo, paceInfos: List<PACEInfo>): PACEResult {
+    private fun doPACE(ps: PassportService, mrzKey: MrzKey, paceInfos: List<PACEInfo>): PACEResult {
         val variants = paceVariantsToTry(paceInfos)
         NfcLog.d(PACE, "starting, ${variants.size} of ${paceInfos.size} variant(s) to try")
         (paceInfos - variants.toSet()).forEach {
             NfcLog.w(PACE, "cannot run, so not tried: ${it.protocolOIDString}, parameter ID ${it.parameterId}")
         }
 
-        val bacKey = BACKey(mrzInfo.documentNumber, mrzInfo.dateOfBirth, mrzInfo.dateOfExpiry)
+        val bacKey = mrzKey.toBacKey()
         val paceKeySpec = PACEKeySpec.createMRZKey(bacKey)
         var lastFailure: Throwable? = null
 
@@ -683,7 +684,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
      */
     private fun doTerminalAuthentication(
         ps: PassportService,
-        mrzInfo: MRZInfo,
+        mrzKey: MrzKey,
         paceResult: PACEResult?,
         cvca: CVCAFile?,
         cvcaKeyStores: List<KeyStore>,
@@ -695,7 +696,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             cvca == null -> eacNotChecked("EF.CVCA could not be read")
             cvcaKeyStores.isEmpty() -> eacNotChecked("No terminal certificate available")
             caResult == null -> eacNotChecked("DG14 chip authentication did not succeed")
-            else -> authenticateTerminal(ps, mrzInfo, paceResult, cvca, caResult, cvcaKeyStores)
+            else -> authenticateTerminal(ps, mrzKey, paceResult, cvca, caResult, cvcaKeyStores)
         }
     }
 
@@ -704,7 +705,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     @Suppress("LongParameterList") // everything Terminal Authentication depends on, passed rather than re-read
     private fun authenticateTerminal(
         ps: PassportService,
-        mrzInfo: MRZInfo,
+        mrzKey: MrzKey,
         paceResult: PACEResult?,
         cvca: CVCAFile,
         caResult: EACCAResult,
@@ -727,7 +728,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             val chain = ArrayList(credentials.chain)
             val result = if (paceResult == null) {
                 ps.doEACTA(
-                    credentials.caReference, chain, credentials.privateKey, null, caResult, mrzInfo.documentNumber
+                    credentials.caReference, chain, credentials.privateKey, null, caResult, mrzKey.documentNumber
                 )
             } else {
                 ps.doEACTA(credentials.caReference, chain, credentials.privateKey, null, caResult, paceResult)

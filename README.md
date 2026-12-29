@@ -81,18 +81,21 @@ override fun onPause()  { super.onPause();  manager.detachActivity() }
 manager.readState.collect { state -> /* NfcReadState */ }
 
 // Read. Dates are the raw 6-digit MRZ form, YYMMDD.
-val passport = manager.readPassport(
-    passportNumber = "L898902C<",
-    dateOfBirth    = "740812",
-    expiryDate     = "120415"
-)
+val key = MrzKey(documentNumber = "L898902C", dateOfBirth = "740812", dateOfExpiry = "120415")
+val passport = manager.readPassport(key)
 ```
+
+`MrzKey` checks the fields when it is made and throws `MrzKeyException`, which
+says which field is wrong and why. For a form that is still being filled in,
+`MrzKey.documentNumberProblem(text)`, `dateOfBirthProblem(text)` and
+`dateOfExpiryProblem(text)` check one field at a time. The three fields can
+also be passed to `readPassport` as strings.
 
 **A single read**, if you already have the `Tag`:
 
 ```kotlin
 val reader = NfcPassportReader(context)
-val result: Result<Passport> = reader.readPassport(tag, passportNumber, dateOfBirth, expiryDate)
+val result: Result<Passport> = reader.readPassport(tag, key)
 ```
 
 Failures arrive as `PassportReadException` subtypes — `WrongMrz`,
