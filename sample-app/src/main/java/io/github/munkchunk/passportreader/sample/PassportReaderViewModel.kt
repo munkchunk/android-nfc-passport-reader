@@ -17,9 +17,8 @@ import io.github.munkchunk.passportreader.data.Passport
 import io.github.munkchunk.passportreader.reader.NfcPassportReaderManager
 import io.github.munkchunk.passportreader.reader.NfcReadState
 import io.github.munkchunk.passportreader.timing.NfcTimingPresets
-import io.github.munkchunk.passportreader.sample.mrz.MrzKey
+import io.github.munkchunk.passportreader.mrz.MrzKey
 import io.github.munkchunk.passportreader.sample.mrz.MrzStore
-import io.github.munkchunk.passportreader.sample.mrz.padDocumentNumber
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
@@ -189,11 +188,7 @@ class PassportReaderViewModel(application: Application) : AndroidViewModel(appli
 
     private suspend fun read(key: MrzKey) {
         try {
-            passport = manager.readPassport(
-                passportNumber = key.documentNumber.padDocumentNumber(),
-                dateOfBirth = key.dateOfBirth,
-                expiryDate = key.dateOfExpiry
-            )
+            passport = manager.readPassport(key)
             // Only remember an MRZ the chip actually accepted, so the
             // shortcut can never replay a typo.
             mrzStore.save(key)

@@ -14,7 +14,7 @@ library, so the wiring an app has to do stays visible.
 | Path | Holds |
 |---|---|
 | `MainActivity`, `PassportReaderViewModel` | Screen switching, the manager's lifecycle, NFC on/off |
-| `mrz/` | Camera MRZ scanning (`MrzImageAnalyzer`, ML Kit text recognition), parsing and check digits (`MrzParser`), the last successful MRZ (`MrzStore`) |
+| `mrz/` | Camera MRZ scanning (`MrzImageAnalyzer`: ML Kit text recognition, parsed by the library's `MrzParser`), the last successful MRZ (`MrzStore`), how MRZ dates are shown (`MrzDates`) |
 | `ui/` | Entry, scan, reading and result screens, the passport placement drawing, verdict wording |
 | `ui/theme/` | The palette, held to WCAG 2.2 AA by `ContrastTest` (see [Accessibility](#accessibility)) |
 | `src/debug/demo/` | `DemoResultActivity`: the result screen on the ICAO specimen, debug builds only |
@@ -187,17 +187,15 @@ frames can also hold two different check-digit-valid readings of the same
 MRZ. A frame that fails to parse is not disagreement; only a different valid
 reading resets the count.
 
-**A check digit does not catch a clipped document number.** `<` weighs 0 in
-the ICAO check digit, so losing a prefix whose weighted sum is a multiple of
-ten leaves the check digit unchanged. The ICAO specimen has this property:
-`L898902C<` and `<<<8902C<` both check to 3. Over random nine-character
-numbers of letters and digits, 41.5% admit such a collision from a clip of one
-to five characters. `MrzParser` therefore also checks the field's shape
-(left-justified, filler only as a trailing pad).
-
 **Agreement measures stability, not correctness.** While the phone stays in
-the same wrong position, a clipped number reads identically frame after
-frame.
+the same wrong position, a misread number reads identically frame after
+frame. The parser refuses a number clipped at its start for that reason (see
+[design-notes.md](design-notes.md)).
+
+**Typing takes what a read takes.** The form shows the library's own reason
+under a field, from `MrzKey`'s one-field checks. Dates use the number keyboard,
+which has no `<`, so the date of birth has a `<<` button for a year, month or
+day that is unknown.
 
 **The frozen capture is the frame that was analysed.** Text recognition takes
 around 100 ms a frame, so the live preview runs ahead of the evidence, and

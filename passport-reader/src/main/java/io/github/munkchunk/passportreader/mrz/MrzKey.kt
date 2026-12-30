@@ -59,7 +59,6 @@ class MrzKey(documentNumber: String, dateOfBirth: String, dateOfExpiry: String) 
          */
         const val MAX_DOCUMENT_NUMBER_LENGTH: Int = 22
 
-        private const val FILLER = '<'
         private const val UNKNOWN = "<<"
         private const val ZEROS = "00"
         private const val DATE_LENGTH = 6
@@ -84,8 +83,6 @@ class MrzKey(documentNumber: String, dateOfBirth: String, dateOfExpiry: String) 
 
         /** Why [text] cannot be a date of expiry, or null when it can. */
         fun dateOfExpiryProblem(text: String): DateProblem? = dateProblem(text, partsMayBeUnknown = false)
-
-        private fun isMrzCharacter(char: Char) = char in '0'..'9' || char in 'A'..'Z' || char == FILLER
 
         private fun dateProblem(text: String, partsMayBeUnknown: Boolean): DateProblem? {
             if (text.length != DATE_LENGTH) return DateProblem.WRONG_LENGTH

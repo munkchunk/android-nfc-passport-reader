@@ -1,6 +1,8 @@
 package io.github.munkchunk.passportreader.sample.mrz
 
 import android.content.Context
+import io.github.munkchunk.passportreader.mrz.MrzKey
+import io.github.munkchunk.passportreader.mrz.MrzKeyException
 import io.github.munkchunk.passportreader.sample.BuildConfig
 
 /**
@@ -29,7 +31,12 @@ class MrzStore(context: Context) {
         val document = prefs.getString(KEY_DOCUMENT, null) ?: return null
         val birth = prefs.getString(KEY_BIRTH, null) ?: return null
         val expiry = prefs.getString(KEY_EXPIRY, null) ?: return null
-        return MrzKey(document, birth, expiry)
+        return try {
+            MrzKey(document, birth, expiry)
+        } catch (_: MrzKeyException) {
+            // Saved by a build with looser checks: nothing worth keeping.
+            null
+        }
     }
 
     fun clear() = prefs.edit().clear().apply()

@@ -70,7 +70,7 @@ flowchart TD
 | (root) | `NfcPassportReader`: read a chip from a `Tag` you already have |
 | `reader/` | `NfcPassportReaderManager` (the whole flow), `NfcReadState` and `ReadStage`, adaptive settle timing, per-instance tag hand-off |
 | `timing/` | `NfcReadTimingConfig` and `NfcTimingPresets`: every delay in the library |
-| `mrz/` | `MrzKey`, the checked MRZ fields a chip's access key comes from |
+| `mrz/` | `MrzKey`, the checked MRZ fields a chip's access key comes from, and `MrzParser`, which finds one in recognised text |
 | `data/` | `Passport` and the details it carries |
 | `model/` | `VerificationReport`, `CheckResult`, `DataGroupHash`, `CertificateDetails`, `DocumentFeatures`, `FaceDetails`, the error types |
 | `verification/` | Passive Authentication, Active Authentication, PACE-CAM's chip proof, and the signature and chain checks they share |
