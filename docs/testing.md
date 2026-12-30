@@ -20,6 +20,7 @@ Unit tests cover what can be tested away from a chip:
   against ICAO 9303-11 Appendix I; EF.CardAccess against DG14; DG2 face
   details in both encodings; parcelling at API 29 and 33;
   the MRZ key's checks, and the access keys ICAO 9303-11 gives for its examples;
+  finding the MRZ in recognised text, and its check digits;
   data-group mapping and DG16 parsing; error classification from observed
   exception chains; which PACE variants are tried and when they are retried;
   chip-authentication key choice and safety;
@@ -27,9 +28,8 @@ Unit tests cover what can be tested away from a chip:
   files served by a simulated chip through JMRTD's own reader; which images
   are decoded, including a forger's face under a document signer of their
   own.
-- **Sample app:** MRZ parsing, dates, check digits, how DG11–DG16 are
-  displayed, the camera-permission states, and palette contrast
-  (`ContrastTest`; see
+- **Sample app:** MRZ dates, how DG11–DG16 are displayed, the
+  camera-permission states, and palette contrast (`ContrastTest`; see
   [sample-app.md](sample-app.md#contrast-and-how-it-is-enforced)).
 
 The parcelling tests run under Robolectric at API 29 and 33, which downloads

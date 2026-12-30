@@ -58,19 +58,6 @@
     <ID>MagicNumber:MrzDates.kt$MrzDates$31</ID>
     <ID>MagicNumber:MrzDates.kt$MrzDates$4</ID>
     <ID>MagicNumber:MrzDates.kt$MrzDates$6</ID>
-    <ID>MagicNumber:MrzKey.kt$12</ID>
-    <ID>MagicNumber:MrzKey.kt$31</ID>
-    <ID>MagicNumber:MrzKey.kt$4</ID>
-    <ID>MagicNumber:MrzKey.kt$6</ID>
-    <ID>MagicNumber:MrzKey.kt$9</ID>
-    <ID>MagicNumber:MrzKey.kt$Icao9303$10</ID>
-    <ID>MagicNumber:MrzKey.kt$Icao9303$3</ID>
-    <ID>MagicNumber:MrzKey.kt$Icao9303$7</ID>
-    <ID>MagicNumber:MrzParser.kt$MrzParser$13</ID>
-    <ID>MagicNumber:MrzParser.kt$MrzParser$19</ID>
-    <ID>MagicNumber:MrzParser.kt$MrzParser$21</ID>
-    <ID>MagicNumber:MrzParser.kt$MrzParser$27</ID>
-    <ID>MagicNumber:MrzParser.kt$MrzParser$9</ID>
     <ID>MagicNumber:NfcPlacementGraphic.kt$0.007f</ID>
     <ID>MagicNumber:NfcPlacementGraphic.kt$0.009f</ID>
     <ID>MagicNumber:NfcPlacementGraphic.kt$0.010f</ID>
@@ -136,7 +123,6 @@
     <ID>ReturnCount:MrzImageAnalyzer.kt$MrzImageAnalyzer$private fun ImageProxy.toScanBandBitmap(): Bitmap?</ID>
     <ID>ReturnCount:MrzImageAnalyzer.kt$MrzImageAnalyzer$private fun guidanceFor(result: Text, cropWidth: Int): ScanStatus</ID>
     <ID>ReturnCount:MrzImageAnalyzer.kt$MrzImageAnalyzer$private fun report(status: ScanStatus)</ID>
-    <ID>ReturnCount:MrzParser.kt$MrzParser$private fun resolve(candidate: String): MrzKey?</ID>
     <ID>ReturnCount:MrzStore.kt$MrzStore$fun load(): MrzKey?</ID>
     <ID>SpreadOperator:NfcReadScreen.kt$(state.messageRes, *state.messageArgs.toTypedArray())</ID>
     <ID>SwallowedException:MrzDates.kt$MrzDates$e: java.time.DateTimeException</ID>

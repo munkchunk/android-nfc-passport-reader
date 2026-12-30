@@ -855,6 +855,11 @@ public final class io/github/munkchunk/passportreader/mrz/MrzKeyException$Docume
 	public static fun values ()[Lio/github/munkchunk/passportreader/mrz/MrzKeyException$DocumentNumberProblem;
 }
 
+public final class io/github/munkchunk/passportreader/mrz/MrzParser {
+	public static final field INSTANCE Lio/github/munkchunk/passportreader/mrz/MrzParser;
+	public final fun key (Ljava/lang/String;)Lio/github/munkchunk/passportreader/mrz/MrzKey;
+}
+
 public final class io/github/munkchunk/passportreader/reader/NfcPassportReaderManager {
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;)V
 	public synthetic fun <init> (Landroid/content/Context;Lio/github/munkchunk/passportreader/timing/NfcReadTimingConfig;Lio/github/munkchunk/passportreader/model/error/NfcErrorReporter;ILkotlin/jvm/internal/DefaultConstructorMarker;)V

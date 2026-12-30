@@ -12,6 +12,8 @@ import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.Text
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import io.github.munkchunk.passportreader.mrz.MrzKey
+import io.github.munkchunk.passportreader.mrz.MrzParser
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -115,7 +117,7 @@ class MrzImageAnalyzer(
     }
 
     private fun handleResult(result: Text, cropWidth: Int) {
-        val candidate = MrzParser.parse(result.text)
+        val candidate = MrzParser.key(result.text)
 
         if (candidate == null) {
             // An unreadable frame - blur, glare, a bad angle - says nothing
@@ -169,7 +171,7 @@ class MrzImageAnalyzer(
      * Works out what to tell the user from where the MRZ actually fell in the
      * frame.
      *
-     * Only the *start* of line 2 is needed - [MrzParser.KEY_FIELD_LENGTH] of
+     * Only the *start* of line 2 is needed - [KEY_FIELD_LENGTH] of
      * its 44 characters - so a row that runs out of the box on the right is
      * only a problem while fewer than that many characters have been read.
      * Which edge the row is clipped against is what makes the advice
@@ -199,7 +201,7 @@ class MrzImageAnalyzer(
 
         // Enough characters are in the box already, so the problem is legibility
         // rather than framing and no amount of moving sideways will fix it.
-        if (row.length >= MrzParser.KEY_FIELD_LENGTH) return ScanStatus.TextSeenButNotValid
+        if (row.length >= KEY_FIELD_LENGTH) return ScanStatus.TextSeenButNotValid
 
         val clippedLeft = box.left <= cropWidth * EDGE_FRACTION
         val clippedRight = box.right >= cropWidth * (1f - EDGE_FRACTION)
@@ -341,6 +343,13 @@ class MrzImageAnalyzer(
     companion object {
         /** Identical readings required before an MRZ is accepted. */
         const val REQUIRED_AGREEING_FRAMES = 3
+
+        /**
+         * Characters of line 2 that must be in shot: document number through
+         * the expiry check digit. The other 16 are never read, which is why the
+         * scanner asks for the *start* of the row rather than all of it.
+         */
+        const val KEY_FIELD_LENGTH = 28
 
         // Must match the guide drawn in ScanScreen. These are fractions of the
         // preview, not of the camera frame; toScanBandBitmap maps between them.

@@ -185,6 +185,24 @@ number (ICAO 9303-11 Appendix D.2). A year, month or day of birth that is
 unknown is `<<` (ICAO 9303-3 §4.8), and a month or day of birth may also be
 `00`, because a key that does not match the printed MRZ opens nothing.
 
+**`MrzParser` refuses a document number that starts with filler.** Text out of
+shot can be recognised as `<`, and the check digit does not catch it: `<`
+counts 0, so losing a start whose weighted sum is a multiple of ten leaves the
+check digit unchanged. `L898902C<` and `<<<8902C<` both check to 3. Over random
+nine-character numbers of letters and digits, 41.5% admit such a collision
+from a clip of one to five characters. Filler inside a number is read, because
+it stands for a space or other special character in the printed one (ICAO
+9303-4 §4.2.2.2). The cost is that a `0` misread as `<` there still verifies.
+
+**`MrzParser` reads only a whole date of birth.** `<` and `0` both count 0, so
+a birth year of 00 misread as `<<` would pass its check digit, and those
+holders are far more common than ones whose date is unknown. A month or day of
+`00` is refused too. A date with an unknown part has to be typed.
+
+**`MrzParser` tries every offset in the text.** Text before the MRZ can have
+its shape by chance and end inside it. Going on after each candidate would
+skip the real one.
+
 **No refusal of an MRZ field names its value.** `MrzKeyException` gives the
 field and the reason. JMRTD's own refusals quote what they refuse, so one that
 is thrown while a key is built is discarded, and nothing of the MRZ reaches a

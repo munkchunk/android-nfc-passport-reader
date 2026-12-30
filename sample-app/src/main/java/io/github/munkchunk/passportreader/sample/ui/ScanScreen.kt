@@ -64,8 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import io.github.munkchunk.passportreader.sample.R
 import io.github.munkchunk.passportreader.sample.mrz.MrzImageAnalyzer
-import io.github.munkchunk.passportreader.sample.mrz.MrzKey
-import io.github.munkchunk.passportreader.sample.mrz.MrzParser
+import io.github.munkchunk.passportreader.mrz.MrzKey
 import io.github.munkchunk.passportreader.sample.mrz.ScanStatus
 import io.github.munkchunk.passportreader.sample.ui.theme.brandTextButtonColors
 import kotlinx.coroutines.delay
@@ -78,7 +77,7 @@ import java.util.concurrent.Executors
  * check digits verify.
  *
  * Only the *start* of the bottom line is needed: the first
- * [MrzParser.KEY_FIELD_LENGTH] of its 44 characters carry the document number,
+ * [MrzImageAnalyzer.KEY_FIELD_LENGTH] of its 44 characters carry the document number,
  * the two dates and their check digits, and the top line carries nothing this
  * needs at all. Asking for the whole zone would mean holding the phone further
  * back for characters that are never read.

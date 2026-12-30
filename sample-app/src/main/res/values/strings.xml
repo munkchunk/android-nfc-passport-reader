@@ -31,16 +31,21 @@
     <string name="field_date_of_birth_entry">Date of birth (YYMMDD)</string>
     <string name="field_expiry_date_entry">Expiry date (YYMMDD)</string>
 
-    <!-- Field names, used inside validation messages. -->
-    <string name="field_name_date_of_birth">Date of birth</string>
+    <!-- Types the MRZ's sign for a year, month or day of birth that is unknown. -->
+    <string name="entry_unknown_date_part">&lt;&lt;</string>
+
+    <!-- Field name, used inside a validation message. -->
     <string name="field_name_expiry_date">Expiry date</string>
 
-    <!-- Validation. MrzFieldError maps to these. -->
+    <!-- Validation. MrzKeyException's problems map to these. -->
     <string name="validation_required">Required</string>
-    <string name="validation_document_too_long">At most 9 characters</string>
+    <string name="validation_document_too_long">At most %1$d characters</string>
     <string name="validation_document_alphabet">Only A-Z, 0-9 and &lt; are allowed</string>
+    <string name="validation_document_leading_filler">Cannot start with &lt;</string>
     <string name="validation_date_length">%1$s must be 6 digits (YYMMDD)</string>
     <string name="validation_digits_only">Digits only</string>
+    <!-- For the date of birth, in place of the two above. -->
+    <string name="validation_birth_date_form">6 digits, YYMMDD (&lt;&lt; for an unknown part)</string>
     <string name="validation_month_range">Month must be 01-12</string>
     <string name="validation_day_range">Day must be 01-31</string>
 

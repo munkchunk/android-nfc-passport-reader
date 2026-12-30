@@ -23,22 +23,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.annotation.StringRes
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import io.github.munkchunk.passportreader.sample.BuildConfig
 import io.github.munkchunk.passportreader.sample.ui.theme.brandTextButtonColors
 import io.github.munkchunk.passportreader.sample.ui.theme.brandTextFieldColors
 import io.github.munkchunk.passportreader.sample.ui.theme.SectionLabel
-import io.github.munkchunk.passportreader.sample.mrz.MrzKey
+import io.github.munkchunk.passportreader.mrz.MrzKey
+import io.github.munkchunk.passportreader.mrz.MrzKeyException.DateProblem
+import io.github.munkchunk.passportreader.mrz.MrzKeyException.DocumentNumberProblem
 import io.github.munkchunk.passportreader.sample.R
-import io.github.munkchunk.passportreader.sample.mrz.MrzFieldError
-import io.github.munkchunk.passportreader.sample.mrz.validateDocumentNumber
-import io.github.munkchunk.passportreader.sample.mrz.validateMrzDate
 
 @Composable
 fun MrzEntryScreen(
@@ -56,17 +56,19 @@ fun MrzEntryScreen(
     var dateOfBirth by remember { mutableStateOf(draftMrz?.dateOfBirth ?: "") }
     var dateOfExpiry by remember { mutableStateOf(draftMrz?.dateOfExpiry ?: "") }
 
-    val documentError = if (documentNumber.isEmpty()) null else validateDocumentNumber(documentNumber)
-    // No check-digit hint here: it interrupted the flow of typing three fields
-    // and invited comparing against the document mid-entry. The scanner already
-    // verifies check digits, and a wrong MRZ now reports itself clearly.
-    val documentSupport = documentError?.let { stringResource(it.messageRes()) }
-    val birthError = if (dateOfBirth.isEmpty()) null else validateMrzDate(dateOfBirth)
-    val expiryError = if (dateOfExpiry.isEmpty()) null else validateMrzDate(dateOfExpiry)
+    // Checked by the library's own rules, so the form accepts just what a read does.
+    val documentProblem = MrzKey.documentNumberProblem(documentNumber)
+    val birthProblem = MrzKey.dateOfBirthProblem(dateOfBirth)
+    val expiryProblem = MrzKey.dateOfExpiryProblem(dateOfExpiry)
+    val complete = documentProblem == null && birthProblem == null && expiryProblem == null
 
-    val complete = validateDocumentNumber(documentNumber) == null &&
-        validateMrzDate(dateOfBirth) == null &&
-        validateMrzDate(dateOfExpiry) == null
+    // An empty field is not an error yet. No check-digit hint here: it
+    // interrupted the flow of typing three fields and invited comparing against
+    // the document mid-entry. The scanner already verifies check digits, and a
+    // wrong MRZ now reports itself clearly.
+    val documentError = documentProblem?.takeIf { documentNumber.isNotEmpty() }?.message()
+    val birthError = birthProblem?.takeIf { dateOfBirth.isNotEmpty() }?.birthMessage()
+    val expiryError = expiryProblem?.takeIf { dateOfExpiry.isNotEmpty() }?.expiryMessage()
 
     Column(
         modifier = Modifier
@@ -118,9 +120,9 @@ fun MrzEntryScreen(
 
         OutlinedTextField(
             value = documentNumber,
-            onValueChange = { documentNumber = it.uppercase().take(9) },
+            onValueChange = { documentNumber = it.uppercase() },
             label = { Text(stringResource(R.string.field_document_number)) },
-            supportingText = documentSupport?.let { { Text(it) } },
+            supportingText = documentError?.let { { Text(it) } },
             isError = documentError != null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Characters),
@@ -132,15 +134,14 @@ fun MrzEntryScreen(
             value = dateOfBirth,
             onValueChange = { dateOfBirth = it },
             label = stringResource(R.string.field_date_of_birth_entry),
-            fieldName = stringResource(R.string.field_name_date_of_birth),
-            error = birthError
+            error = birthError,
+            partsMayBeUnknown = true
         )
 
         MrzDateField(
             value = dateOfExpiry,
             onValueChange = { dateOfExpiry = it },
             label = stringResource(R.string.field_expiry_date_entry),
-            fieldName = stringResource(R.string.field_name_expiry_date),
             error = expiryError
         )
 
@@ -203,23 +204,50 @@ fun MrzEntryScreen(
     }
 }
 
+/**
+ * A YYMMDD field on the number keyboard. That keyboard has no `<`, so with
+ * [partsMayBeUnknown] a button types the `<<` of an unknown year, month or day.
+ */
 @Composable
 private fun MrzDateField(
     value: String,
     onValueChange: (String) -> Unit,
     label: String,
-    fieldName: String,
-    error: MrzFieldError?
+    error: String?,
+    partsMayBeUnknown: Boolean = false
 ) {
-    val support = error?.let { stringResource(it.messageRes(), fieldName) }
+    val allowed = { char: Char -> char.isDigit() || (partsMayBeUnknown && char == '<') }
+    var typed by remember { mutableStateOf(TextFieldValue()) }
     OutlinedTextField(
-        value = value,
-        onValueChange = { new -> onValueChange(new.filter { it.isDigit() }.take(6)) },
+        // A value that was not typed here, such as the button's, puts the
+        // cursor after it.
+        value = typed.takeIf { it.text == value } ?: TextFieldValue(value, TextRange(value.length)),
+        onValueChange = { new ->
+            val text = new.text.filter(allowed).take(DATE_LENGTH)
+            // The cursor counts only the characters that were kept.
+            val cursor = new.text.take(new.selection.end).count(allowed)
+            typed = if (text == new.text) new else TextFieldValue(text, TextRange(cursor))
+            onValueChange(text)
+        },
         label = { Text(label) },
-        supportingText = support?.let { { Text(it) } },
+        supportingText = error?.let { { Text(it) } },
         isError = error != null,
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        trailingIcon = if (partsMayBeUnknown) {
+            {
+                TextButton(
+                    colors = brandTextButtonColors(),
+                    // Only where a year, month or day starts.
+                    enabled = value.length < DATE_LENGTH && value.length % UNKNOWN_PART.length == 0,
+                    onClick = { onValueChange(value + UNKNOWN_PART) }
+                ) {
+                    Text(stringResource(R.string.entry_unknown_date_part))
+                }
+            }
+        } else {
+            null
+        },
         colors = brandTextFieldColors(),
         modifier = Modifier.fillMaxWidth()
     )
@@ -251,21 +279,31 @@ private fun WarningCard(message: String, action: (@Composable () -> Unit)? = nul
     }
 }
 
-/**
- * The words for a rejected field.
- *
- * Lives here rather than on the enum because it is a UI concern: the parser
- * uses the same values as a yes/no and must not need a Context to do it.
- * [R.string.validation_date_length] names the field, the rest do not - passing
- * an unused argument to a format without one is harmless.
- */
-@StringRes
-private fun MrzFieldError.messageRes(): Int = when (this) {
-    MrzFieldError.REQUIRED -> R.string.validation_required
-    MrzFieldError.DOCUMENT_TOO_LONG -> R.string.validation_document_too_long
-    MrzFieldError.DOCUMENT_ALPHABET -> R.string.validation_document_alphabet
-    MrzFieldError.DATE_WRONG_LENGTH -> R.string.validation_date_length
-    MrzFieldError.DATE_NOT_DIGITS -> R.string.validation_digits_only
-    MrzFieldError.DATE_MONTH_RANGE -> R.string.validation_month_range
-    MrzFieldError.DATE_DAY_RANGE -> R.string.validation_day_range
+private const val DATE_LENGTH = 6
+private const val UNKNOWN_PART = "<<"
+
+/** The words for a document number the library refuses. */
+@Composable
+private fun DocumentNumberProblem.message(): String = when (this) {
+    DocumentNumberProblem.EMPTY -> stringResource(R.string.validation_required)
+    DocumentNumberProblem.INVALID_CHARACTER -> stringResource(R.string.validation_document_alphabet)
+    DocumentNumberProblem.LEADING_FILLER -> stringResource(R.string.validation_document_leading_filler)
+    DocumentNumberProblem.TOO_LONG ->
+        stringResource(R.string.validation_document_too_long, MrzKey.MAX_DOCUMENT_NUMBER_LENGTH)
+}
+
+@Composable
+private fun DateProblem.birthMessage(): String = when (this) {
+    DateProblem.WRONG_LENGTH, DateProblem.NOT_DIGITS -> stringResource(R.string.validation_birth_date_form)
+    DateProblem.MONTH_OUT_OF_RANGE -> stringResource(R.string.validation_month_range)
+    DateProblem.DAY_OUT_OF_RANGE -> stringResource(R.string.validation_day_range)
+}
+
+@Composable
+private fun DateProblem.expiryMessage(): String = when (this) {
+    DateProblem.WRONG_LENGTH ->
+        stringResource(R.string.validation_date_length, stringResource(R.string.field_name_expiry_date))
+    DateProblem.NOT_DIGITS -> stringResource(R.string.validation_digits_only)
+    DateProblem.MONTH_OUT_OF_RANGE -> stringResource(R.string.validation_month_range)
+    DateProblem.DAY_OUT_OF_RANGE -> stringResource(R.string.validation_day_range)
 }

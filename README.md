@@ -91,6 +91,11 @@ says which field is wrong and why. For a form that is still being filled in,
 `dateOfExpiryProblem(text)` check one field at a time. The three fields can
 also be passed to `readPassport` as strings.
 
+For a camera scan, `MrzParser.key(text)` finds the key in the text your OCR
+recognised, or returns null when no candidate's check digits verify. It
+corrects the usual misreadings, such as `O` for `0`. Wait for several frames to
+give the same key before using it: a check digit does not catch every mistake.
+
 **A single read**, if you already have the `Tag`:
 
 ```kotlin
