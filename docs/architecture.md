@@ -174,7 +174,9 @@ CSCA could be built.
 BouncyCastle, not JMRTD. It hashes the bytes exactly as the chip sent them: a
 parsed file re-encoded is not guaranteed to be byte-identical. JMRTD caches
 every file it has read for the life of the session, so verification asks for
-each group again at no extra cost over the air.
+each group again at no extra cost over the air. The hash list may use SHA-224,
+SHA-256, SHA-384 or SHA-512, the four ICAO 9303-12 permits, or SHA-1; any
+other algorithm fails `dataGroupHashes`.
 
 **A chip's proof counts only for the issuer's key.** Chip Authentication and
 Active Authentication show that the chip holds the private key for the
@@ -216,8 +218,13 @@ optional group the chip refuses is recorded without a computed hash rather
 than failed. A `DataGroupHash` whose `compared` is false was not checked; the
 sample app lists those as "Not checked".
 
-**A refused EF.CardSecurity after PACE-CAM is `NOT_CHECKED`**, not `FAILED`: a
-genuine chip's quirk must not read as a clone.
+**An EF.CardSecurity that gives no key after PACE-CAM is `FAILED` when EF.SOd
+chains**, whether the chip refused it, it could not be read or parsed, or it
+holds no elliptic-curve key. A chip that did PACE-CAM must hold a readable one
+with its key in it, and withholding it is what a clone would do. When EF.SOd
+does not chain either, it is `NOT_CHECKED`. A passport that moved cannot cause
+this: a failed exchange ends the read. A chip whose PACE answer held no proof
+to check is `NOT_CHECKED` either way.
 
 ### Trust anchors
 

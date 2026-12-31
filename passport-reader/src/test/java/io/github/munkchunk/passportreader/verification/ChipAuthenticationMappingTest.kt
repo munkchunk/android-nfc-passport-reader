@@ -227,16 +227,41 @@ class ChipAuthenticationMappingTest {
         )
     }
 
+    /**
+     * A chip that did PACE-CAM must hold a readable EF.CardSecurity with its
+     * key in it. A clone that withholds or breaks the file is not to be
+     * reported as merely unchecked, so each of these fails when EF.SOd chains.
+     */
     @Test
-    fun `missing pieces are not checked, and nothing throws`() {
+    fun `an EF_CardSecurity that gives no key fails, unless EF_SOd did not chain either`() {
+        val chip = chip()
+        val notInfos = TestDocuments.cardSecurityOf(pki, listOf(byteArrayOf(0x02, 0x01, 0x01)))
+        val cases = mapOf(
+            DataGroupRead.Refused(0x6A82) to "PACE-CAM: EF.CardSecurity refused (SW 6A82)",
+            DataGroupRead.Failed(IOException("over the limit")) to "PACE-CAM: EF.CardSecurity could not be read",
+            bytes(byteArrayOf(0x30, 0x03, 0x01)) to "PACE-CAM: EF.CardSecurity could not be parsed",
+            bytes(TestDocuments.cardSecurity(pki, emptyList())) to "PACE-CAM: no EC key in EF.CardSecurity",
+            bytes(notInfos) to "PACE-CAM: no EC key in EF.CardSecurity",
+        )
+        for ((cardSecurity, reason) in cases) {
+            assertEquals(
+                CheckResult(CheckVerdict.FAILED, reason),
+                check(chip.data, chip.mappingKey, cardSecurity, sodChained = true),
+            )
+            assertEquals(
+                CheckResult(CheckVerdict.NOT_CHECKED, reason),
+                check(chip.data, chip.mappingKey, cardSecurity, sodChained = false),
+            )
+        }
+    }
+
+    @Test
+    fun `a PACE result without chip data or an elliptic-curve key is not checked`() {
         val chip = chip()
         val cardSecurity = bytes(TestDocuments.cardSecurity(pki, listOf(chip.staticKey)))
         val cases = listOf(
             check(null, chip.mappingKey, cardSecurity),
             check(chip.data, null, cardSecurity),
-            check(chip.data, chip.mappingKey, DataGroupRead.Refused(0x6A82)),
-            check(chip.data, chip.mappingKey, DataGroupRead.Failed(IOException("lost"))),
-            check(chip.data, chip.mappingKey, bytes(byteArrayOf(0x30, 0x03, 0x01))),
         )
         cases.forEach { assertEquals(it.reason, CheckVerdict.NOT_CHECKED, it.verdict) }
     }

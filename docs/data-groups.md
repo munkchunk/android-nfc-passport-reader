@@ -165,13 +165,14 @@ The result is the report's chip authentication verdict:
 
 - **Succeeded** when the chip proved its key.
 - **Failed** when it did not. It also fails when EF.CardSecurity's signature
-  does not verify, or when EF.CardSecurity does not chain to a trusted CSCA
-  although the same document's EF.SOd does. Each means the chip could not
+  does not verify. When the same document's EF.SOd chains to a trusted CSCA,
+  it fails too if EF.CardSecurity does not chain, or if the chip refuses it, or
+  if it cannot be read or holds no usable key. Each means the chip could not
   prove a key the issuer signed for it, which is what a clone looks like.
-- **Not checked** when something the check needs was missing or unreadable, or
-  when neither EF.CardSecurity nor EF.SOd chains to a trusted CSCA. The usual
-  reason for the second is a country with no trust anchor, which says nothing
-  about the chip.
+- **Not checked** when EF.SOd does not chain to a trusted CSCA and
+  EF.CardSecurity does not either or gives no key. The usual reason is a
+  country with no trust anchor, which says nothing about the chip. It is also
+  not checked when the chip's answer in PACE held no proof to check.
 
 A chip that also offers chip authentication through DG14 gets that too, because
 terminal authentication needs it. When PACE-CAM could be checked, its verdict
@@ -206,10 +207,6 @@ compared is the one that was hashed, not a separate read, so a chip cannot
 show one DG14 to the check and another to the hash. A chip with no DG14, or one
 that lists no PACE variants, cannot be checked this way, and nor can one whose
 EF.SOd is not trusted.
-
-A chip that refuses to give up EF.CardSecurity after PACE-CAM is reported as
-not checked rather than failed. No real PACE-CAM chip has been read yet, and a
-genuine chip's quirk should not be reported as a clone.
 
 No document read so far uses PACE-CAM. The check is tested against the worked
 example in ICAO 9303-11 Appendix I, and against simulated chips, but has never
