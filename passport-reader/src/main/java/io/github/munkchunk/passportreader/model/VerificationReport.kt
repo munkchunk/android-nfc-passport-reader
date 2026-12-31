@@ -42,8 +42,9 @@ data class VerificationReport(
      * against EF.CardSecurity. Succeeds only when the key the chip proved is
      * in a signed file whose signature and chain both held;
      * [CheckVerdict.NOT_CHECKED] when the signature held but no chain to a
-     * trusted CSCA could be built. [CheckVerdict.NOT_PRESENT] when the chip
-     * offers neither.
+     * trusted CSCA could be built. After PACE-CAM it is [CheckVerdict.FAILED]
+     * when EF.CardSecurity gives no trusted key though EF.SOd chains.
+     * [CheckVerdict.NOT_PRESENT] when the chip offers neither.
      */
     val chipAuthentication: CheckResult? = null,
     /**

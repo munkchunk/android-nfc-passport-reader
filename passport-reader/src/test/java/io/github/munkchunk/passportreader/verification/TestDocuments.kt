@@ -336,7 +336,8 @@ internal object TestDocuments {
         val hashes = groups.toSortedMap().map { (number, bytes) ->
             DataGroupHash(number, DEROctetString(digest.digest(bytes)))
         }
-        val algorithm = DefaultDigestAlgorithmIdentifierFinder().find(digestAlgorithm)
+        // The finder spells SHA-512/256 with a hyphen.
+        val algorithm = DefaultDigestAlgorithmIdentifierFinder().find(digestAlgorithm.replace('/', '-'))
         return LDSSecurityObject(algorithm, hashes.toTypedArray()).getEncoded("DER")
     }
 

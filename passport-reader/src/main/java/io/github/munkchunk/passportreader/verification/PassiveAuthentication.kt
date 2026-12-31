@@ -13,6 +13,8 @@ import org.bouncycastle.asn1.ASN1Primitive
 import org.bouncycastle.asn1.cms.ContentInfo
 import org.bouncycastle.asn1.icao.ICAOObjectIdentifiers
 import org.bouncycastle.asn1.icao.LDSSecurityObject
+import org.bouncycastle.asn1.nist.NISTObjectIdentifiers
+import org.bouncycastle.asn1.oiw.OIWObjectIdentifiers
 import org.bouncycastle.cms.CMSSignedData
 
 /**
@@ -103,7 +105,8 @@ internal class PassiveAuthentication(
      * data group as the chip stores it.
      *
      * A mismatch in any group fails the check, as does a number that is no
-     * data group's. A group that cannot be read fails it only if it is one of
+     * data group's. A list under an algorithm not in [HASH_ALGORITHMS] fails it
+     * with no group read. A group that cannot be read fails it only if it is one of
      * [CRITICAL_GROUPS], or if the chip refused it for a reason other than
      * access or absence. An optional group the chip will not give up is
      * recorded with no computed hash and is not a failure: the verdict covers
@@ -114,14 +117,12 @@ internal class PassiveAuthentication(
         source: DocumentSource,
         terminalAuthenticated: Boolean,
     ): HashCheck {
-        val digest = try {
-            MessageDigest.getInstance(lds.digestAlgorithmIdentifier.algorithm.id, provider)
-        } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // Deliberately broad: an unknown or malformed algorithm identifier
-            // can surface as several exception types.
-            NfcLog.w(TAG, "Unsupported data group hash algorithm", e)
+        val algorithm = lds.digestAlgorithmIdentifier.algorithm
+        if (algorithm !in HASH_ALGORITHMS) {
+            NfcLog.w(TAG, "Unsupported data group hash algorithm $algorithm")
             return HashCheck(CheckResult(CheckVerdict.FAILED, "Unsupported hash algorithm"), emptyMap())
         }
+        val digest = MessageDigest.getInstance(algorithm.id, provider)
 
         val matches = TreeMap<Int, HashMatchResult>()
         var failure: String? = null
@@ -182,6 +183,19 @@ internal class PassiveAuthentication(
 
     companion object {
         private const val TAG = "PassiveAuthentication"
+
+        /**
+         * The hash algorithms a data group list may use: the four ICAO 9303-12
+         * §4.1.6.4 permits, and SHA-1. BouncyCastle knows many more, MD5 among
+         * them, whose collisions would let two files share a signed hash.
+         */
+        private val HASH_ALGORITHMS = setOf(
+            OIWObjectIdentifiers.idSHA1,
+            NISTObjectIdentifiers.id_sha224,
+            NISTObjectIdentifiers.id_sha256,
+            NISTObjectIdentifiers.id_sha384,
+            NISTObjectIdentifiers.id_sha512,
+        )
 
         /** The data groups ICAO 9303-10 defines. */
         private val DATA_GROUP_NUMBERS = 1..16

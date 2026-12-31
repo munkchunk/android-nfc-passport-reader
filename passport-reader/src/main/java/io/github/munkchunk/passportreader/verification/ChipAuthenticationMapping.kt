@@ -48,11 +48,13 @@ internal class ChipAuthenticationMapping(
      * @param cardSecurity EF.CardSecurity as read from the chip
      * @param sodChained whether EF.SOd chained to a trusted CSCA. If it did,
      *   an EF.CardSecurity from the same issuer must too, and one that does
-     *   not is FAILED: otherwise a clone could sign its own key with a home-made
-     *   document signer and be reported as merely unchecked.
-     * @return SUCCEEDED when the chip proved its key, FAILED when it answered
-     *   with data its signed key does not account for, NOT_CHECKED when
-     *   something needed for the check was missing or could not be trusted
+     *   not, or that gives no key, is FAILED: otherwise a clone could sign its
+     *   own key with a home-made document signer, or withhold the file, and be
+     *   reported as merely unchecked.
+     * @return SUCCEEDED when the chip proved its key; FAILED when it answered
+     *   with data its signed key does not account for, or EF.CardSecurity gave
+     *   no trusted key though EF.SOd chains; NOT_CHECKED when something needed
+     *   for the check was missing or could not be trusted otherwise
      */
     fun verify(
         chipAuthenticationData: ByteArray?,
@@ -65,8 +67,8 @@ internal class ChipAuthenticationMapping(
             chipAuthenticationData == null -> notChecked("PACE-CAM: no chip authentication data")
             mappingKey !is ECPublicKey -> notChecked("PACE-CAM: no elliptic-curve mapping key")
             cardSecurity is DataGroupRead.Refused ->
-                notChecked("PACE-CAM: EF.CardSecurity refused (SW %04X)".format(cardSecurity.statusWord))
-            bytes == null -> notChecked("PACE-CAM: EF.CardSecurity could not be read")
+                unusable("PACE-CAM: EF.CardSecurity refused (SW %04X)".format(cardSecurity.statusWord), sodChained)
+            bytes == null -> unusable("PACE-CAM: EF.CardSecurity could not be read", sodChained)
             else -> when (val keys = trustedKeys(bytes, sodChained)) {
                 is SignedKeys.Trusted -> checkAgainstSafely(keys.keys, chipAuthenticationData, mappingKey)
                 is SignedKeys.Untrusted -> keys.result
@@ -80,7 +82,7 @@ internal class ChipAuthenticationMapping(
         // Deliberately broad: BouncyCastle and JMRTD can throw anything on a
         // malformed file, and every outcome is the same - no key to trust.
         NfcLog.w(TAG, "EF.CardSecurity could not be parsed", e)
-        SignedKeys.Untrusted(notChecked("PACE-CAM: EF.CardSecurity could not be parsed"))
+        SignedKeys.Untrusted(unusable("PACE-CAM: EF.CardSecurity could not be parsed", sodChained))
     }
 
     private sealed interface SignedKeys {
@@ -101,11 +103,8 @@ internal class ChipAuthenticationMapping(
         val signature = signed.takeIf { it.signedContentType == SECURITY_OBJECT }
             ?.let { documentSignature.verify(it, "EF.CardSecurity") }
         return when {
-            // A chip that did PACE-CAM must carry one; a genuine one never serves something else.
-            signature == null && sodChained ->
-                SignedKeys.Untrusted(failed("PACE-CAM: EF.CardSecurity is not a security object"))
             signature == null ->
-                SignedKeys.Untrusted(notChecked("PACE-CAM: EF.CardSecurity is not a security object"))
+                SignedKeys.Untrusted(unusable("PACE-CAM: EF.CardSecurity is not a security object", sodChained))
             signature.ds.verdict != CheckVerdict.SUCCEEDED ->
                 SignedKeys.Untrusted(failed("PACE-CAM: ${signature.ds.reason}"))
             signature.cs.verdict != CheckVerdict.SUCCEEDED && sodChained ->
@@ -115,7 +114,7 @@ internal class ChipAuthenticationMapping(
             else -> CardSecurityKeys.ecKeys(signed.signedContent.content as ByteArray)
                 .takeIf { it.isNotEmpty() }
                 ?.let { SignedKeys.Trusted(it) }
-                ?: SignedKeys.Untrusted(notChecked("PACE-CAM: no EC key in EF.CardSecurity"))
+                ?: SignedKeys.Untrusted(unusable("PACE-CAM: no EC key in EF.CardSecurity", sodChained))
         }
     }
 
@@ -138,6 +137,13 @@ internal class ChipAuthenticationMapping(
             failed("PACE-CAM: chip did not prove its signed key")
         }
     }
+
+    /**
+     * The verdict on an EF.CardSecurity that gives no key. A chip that did
+     * PACE-CAM must hold one that does, so when EF.SOd chains this is FAILED.
+     */
+    private fun unusable(reason: String, sodChained: Boolean): CheckResult =
+        if (sodChained) failed(reason) else notChecked(reason)
 
     private fun failed(reason: String): CheckResult {
         NfcLog.w(TAG, reason)

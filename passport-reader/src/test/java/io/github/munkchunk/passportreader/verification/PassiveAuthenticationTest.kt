@@ -1,5 +1,6 @@
 package io.github.munkchunk.passportreader.verification
 
+import io.github.munkchunk.passportreader.model.CheckResult
 import io.github.munkchunk.passportreader.model.CheckVerdict
 import io.github.munkchunk.passportreader.trust.CscaTrustStore
 import io.github.munkchunk.passportreader.verification.TestDocuments.DATA_GROUPS
@@ -54,6 +55,7 @@ class PassiveAuthenticationTest {
     fun `every hash and signature algorithm pairing an issuer might use verifies`() {
         val cases = listOf(
             Triple("SHA-1", "SHA1withRSA", TestDocuments.rsaKeys()),
+            Triple("SHA-224", "SHA224withRSA", TestDocuments.rsaKeys()),
             Triple("SHA-256", "SHA256withRSA", TestDocuments.rsaKeys()),
             Triple("SHA-256", "SHA256withRSAandMGF1", TestDocuments.rsaKeys()),
             Triple("SHA-384", "SHA384withECDSA", TestDocuments.ecKeys()),
@@ -65,6 +67,25 @@ class PassiveAuthenticationTest {
             val result = verifier(pki.trustStore()).verify(sod, FakeChip.holding(DATA_GROUPS), false)
             assertEquals("$digest / $signature", CheckVerdict.SUCCEEDED, result.ds.verdict)
             assertEquals("$digest / $signature", CheckVerdict.SUCCEEDED, result.ht.verdict)
+        }
+    }
+
+    /**
+     * BouncyCastle can compute all of these, but ICAO 9303-12 §4.1.6.4 permits
+     * none, and MD5's collisions would let two files share a signed hash. No
+     * group is asked for, so none can be taken as verified.
+     */
+    @Test
+    fun `a hash algorithm ICAO does not permit fails the hash check`() {
+        val pki = TestDocuments.pki()
+        for (digest in listOf("MD5", "RIPEMD160", "SHA-512/256", "SHA3-256")) {
+            val sod = TestDocuments.securityObject(pki, algorithms = TestDocuments.Algorithms(digest))
+            val chip = FakeChip.holding(DATA_GROUPS)
+            val result = verifier(pki.trustStore()).verify(sod, chip, false)
+            assertEquals(digest, CheckVerdict.SUCCEEDED, result.ds.verdict)
+            assertEquals(digest, CheckResult(CheckVerdict.FAILED, "Unsupported hash algorithm"), result.ht)
+            assertTrue(digest, result.hashes.isEmpty())
+            assertTrue(digest, chip.requested.isEmpty())
         }
     }
 
