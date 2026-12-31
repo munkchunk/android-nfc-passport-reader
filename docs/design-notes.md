@@ -91,6 +91,19 @@ were at fault. Every branch is logged under `PACE_PROBE` (`supported`,
 `absent`, `link-failed`, `absent-unexpected-sw`, `unusable`), so an issuer
 that behaves differently shows up as a branch nobody expected.
 
+**A failed exchange ends the read, wherever it happens.** Once one command
+under secure messaging gets no answer, the chip and the reader disagree on the
+message counter and the chip refuses everything after it. A read that carried
+on would report those refusals as the document's: failed data group hashes and
+a failed Active Authentication on a genuine passport that moved. What the
+chip refuses by status word, and a file that does not parse, are different:
+an optional file is left out and the read goes on.
+
+**That is noticed beneath JMRTD, not from its exceptions**
+(`utils/MonitoredCardService`). While JMRTD reads a file's first bytes it
+drops the cause of a failure, so a lost tag and an empty file look the same
+from above. Failures in the clear are left to the probe and to PACE's retries.
+
 **Retrying after a lost tag is manual.** The read does not restart by itself
 when the passport comes back: a quick return usually means the hand is still
 moving, and a read restarted then is usually lost again. The sample app leaves

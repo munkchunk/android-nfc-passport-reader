@@ -12,7 +12,6 @@ import io.github.munkchunk.passportreader.model.error.AccessProtocol
 import io.github.munkchunk.passportreader.model.error.PassportReadException
 import io.github.munkchunk.passportreader.model.error.accessControlFailure
 import io.github.munkchunk.passportreader.model.error.protocolStep
-import io.github.munkchunk.passportreader.model.error.isLostTag
 import io.github.munkchunk.passportreader.model.error.statusWord
 
 import io.github.munkchunk.passportreader.data.PersonToNotify
@@ -65,6 +64,11 @@ import org.jmrtd.protocol.PACEResult
  * BAC), read EF.SOd and the data groups it lists, run Chip and Terminal
  * Authentication where the chip offers them, and record what was found in
  * [features] and [verificationState]. [verifySecurity] then checks what was read.
+ *
+ * A file or protocol the read can do without is left out, whatever went wrong
+ * with it. That is right for what the chip refuses and for a file that does not
+ * parse. An exchange that did not complete is not told apart here:
+ * [MonitoredCardService] ends the read for it.
  *
  * @throws CardServiceException when the session cannot be opened. A file the
  *   read cannot do without - EF.SOd, DG1, DG2 - that cannot be read or parsed
@@ -637,8 +641,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
                 return result
             } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
                 // Deliberately broad: a failed attempt leaves secure messaging as it
-                // was (§6.2.2), so the next is tried - unless the passport has gone.
-                if (e.isLostTag()) throw e
+                // was (§6.2.2), so the next is tried.
                 val sw = e.statusWord()?.let { "0x%04X".format(it) } ?: "none"
                 NfcLog.w(CHIP_AUTH, "CA attempt #${index + 1} failed, SW $sw", e)
             }
@@ -652,8 +655,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         DataGroupRead.Bytes(readRawFile(PassportService.EF_CARD_SECURITY, "EF.CardSecurity", maxBlockSize, ps))
     } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
         // Deliberately broad: without the file PACE-CAM is not checked, and the
-        // read carries on - unless the passport has gone.
-        if (e.isLostTag()) throw e
+        // read carries on.
         e.statusWord()?.let { DataGroupRead.Refused(it) } ?: DataGroupRead.Failed(e)
     }
 
@@ -736,8 +738,7 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
             verificationState.setEac(CheckVerdict.SUCCEEDED, "Terminal authentication succeeded", result)
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
             // Deliberately broad: a refusal is a failed verdict and the read carries on
-            // without DG3 and DG4 - unless the passport has gone.
-            if (e.isLostTag()) throw e
+            // without DG3 and DG4.
             val sw = e.statusWord()?.let { "0x%04X".format(it) } ?: "none"
             NfcLog.w(TAG, "Terminal authentication failed, SW $sw", e)
             verificationState.setEac(CheckVerdict.FAILED, "Terminal authentication refused", null)

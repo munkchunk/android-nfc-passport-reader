@@ -38,9 +38,10 @@ internal class ChipDocumentSource(
             val name = "file %04X".format(java.lang.Short.toUnsignedInt(fid))
             DataGroupRead.Bytes(ChipFiles.bytes(service, fid, maxBlockSize, name))
         } catch (@Suppress("TooGenericExceptionCaught") e: Exception) {
-            // Deliberately broad: SCUBA and JMRTD wrap a chip's refusal and a
-            // lost link in several layers of exception, so the status word is
-            // looked for anywhere in the chain rather than by catch type.
+            // Deliberately broad: SCUBA and JMRTD wrap a chip's refusal in several
+            // layers of exception, so the status word is looked for anywhere in
+            // the chain rather than by catch type. A failed exchange ends the
+            // read whatever this returns; see MonitoredCardService.
             val statusWord = e.statusWord()
             if (statusWord != null) DataGroupRead.Refused(statusWord) else DataGroupRead.Failed(e)
         }

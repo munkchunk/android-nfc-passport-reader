@@ -1,20 +1,16 @@
 package io.github.munkchunk.passportreader.utils
 
-import net.sf.scuba.data.Gender
 import net.sf.scuba.smartcards.CardService
 import net.sf.scuba.smartcards.CommandAPDU
 import net.sf.scuba.smartcards.ResponseAPDU
 import org.jmrtd.PassportService
 import org.jmrtd.lds.icao.DG2File
-import org.jmrtd.lds.iso19794.FaceImageInfo
-import org.jmrtd.lds.iso19794.FaceInfo
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.ByteArrayInputStream
 import java.io.IOException
 
 /**
@@ -105,28 +101,17 @@ class ChipFilesTest {
 
     @Test
     fun `a DG2 of ordinary size still parses`() {
-        val dg2 = ChipFiles.read(service(dg2()), PassportService.EF_DG2, 223, "EF.DG2") { DG2File(it) }
-        assertEquals(IMAGE.size, dg2.faceInfos.single().faceImageInfos.single().imageLength)
-    }
-
-    /** An ISO/IEC 19794-5 DG2 holding one face whose image is [IMAGE]. */
-    private fun dg2(): ByteArray {
-        val face = FaceImageInfo(
-            Gender.UNSPECIFIED, FaceImageInfo.EyeColor.UNSPECIFIED, 0, FaceImageInfo.HAIR_COLOR_UNSPECIFIED, 0,
-            intArrayOf(0, 0, 0), intArrayOf(0, 0, 0), FaceImageInfo.FACE_IMAGE_TYPE_FULL_FRONTAL,
-            FaceImageInfo.IMAGE_COLOR_SPACE_UNSPECIFIED, FaceImageInfo.SOURCE_TYPE_STATIC_PHOTO_DIGITAL_CAM,
-            0, 0, emptyArray(), 1, 1, ByteArrayInputStream(IMAGE), IMAGE.size, FaceImageInfo.IMAGE_DATA_TYPE_JPEG,
-        )
-        return DG2File.createISO19794DG2File(listOf(FaceInfo(listOf(face)))).encoded
+        val dg2 = ChipFiles.read(service(TestFaces.dg2()), PassportService.EF_DG2, 223, "EF.DG2") { DG2File(it) }
+        assertEquals(TestFaces.IMAGE.size, dg2.faceInfos.single().faceImageInfos.single().imageLength)
     }
 
     /**
-     * [dg2] with the face record's length set to 0x7FFFFFF0. The facial record
+     * [TestFaces.dg2] with the face record's length set to 0x7FFFFFF0. The facial record
      * header is "FAC\0", "010\0", a 4-byte length and a 2-byte count (ISO/IEC
      * 19794-5 5.4); the face record's own 4-byte length follows it.
      */
     private fun dg2WithHugeFaceRecord(): ByteArray {
-        val bytes = dg2()
+        val bytes = TestFaces.dg2()
         val fac = "FAC".toByteArray() + 0 + "010".toByteArray() + 0
         val at = (0..bytes.size - fac.size).first { i -> fac.indices.all { bytes[i + it] == fac[it] } } + 14
         byteArrayOf(0x7F, 0xFF.toByte(), 0xFF.toByte(), 0xF0.toByte()).copyInto(bytes, at)
@@ -241,7 +226,6 @@ class ChipFilesTest {
 
         /** ISO 7816-4: wrong parameters P1-P2, as a chip answers a read past the end of a file. */
         val WRONG_OFFSET = byteArrayOf(0x6B, 0x00)
-        val IMAGE = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)
         val DG2_TAG = byteArrayOf(0x75)
 
         /** A DG1 of nine bytes, long enough that its first eight are only its header and part of its value. */
