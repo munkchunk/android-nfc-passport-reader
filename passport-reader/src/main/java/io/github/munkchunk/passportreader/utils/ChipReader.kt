@@ -53,11 +53,10 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
     ): Passport {
         onStage(ReadStage.Connecting)
         val isoDep = IsoDep.get(tag) ?: error("IsoDep not supported")
-        var service: PassportService? = null
+        var session: ChipSession? = null
         try {
             connect(isoDep, timingConfig)
-            val session = openSession(isoDep)
-            service = session.first
+            session = openSession(isoDep)
             // CRITICAL: Full RF and card stabilization delay
             // The library creates a NEW NFC connection (nfc.connect()), so we need
             // significant time for:
@@ -69,15 +68,32 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             // - Step 1: Nonce exchange (RF unstable)
             // - Step 2: Nonce mapping (crypto not initialized)
             Thread.sleep(timingConfig.cardStabilizationMs)
-            val chip = PassportNFC(service, trustStore, mrzKey, session.second, timingConfig, onStage)
-            onStage(ReadStage.Verifying)
-            // Populates chip.verificationState, which becomes the report below.
-            chip.verifySecurity()
+            val chip = readAndVerify(session, trustStore, mrzKey, timingConfig, onStage)
             return passportFrom(chip)
         } finally {
-            try { service?.close() } catch (_: Exception) {}
+            try { session?.service?.close() } catch (_: Exception) {}
             try { isoDep.close() } catch (_: SecurityException) {} catch (_: Throwable) {}
         }
+    }
+
+    /**
+     * The chip read and its checks run, over [session]. An exchange that fails
+     * once secure messaging is in place ends it; see [MonitoredCardService].
+     */
+    fun readAndVerify(
+        session: ChipSession,
+        trustStore: CscaTrustStore,
+        mrzKey: MrzKey,
+        timingConfig: NfcReadTimingConfig = NfcReadTimingConfig(),
+        onStage: (ReadStage) -> Unit = {},
+    ): PassportNFC {
+        val chip = session.link.endingWithTheLink {
+            PassportNFC(session.service, trustStore, mrzKey, session.blockSize, timingConfig, onStage)
+        }
+        onStage(ReadStage.Verifying)
+        // Populates chip.verificationState, which becomes the report.
+        session.link.endingWithTheLink { chip.verifySecurity() }
+        return chip
     }
 
     private fun connect(isoDep: IsoDep, timingConfig: NfcReadTimingConfig) {
@@ -103,8 +119,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
     }
 
     /**
-     * A PassportService over [isoDep], opened, and the block size to read
-     * files in.
+     * A session over [isoDep], opened, with the block size to read files in.
      *
      * Large data groups - DG2 especially - are dominated by APDU round trips,
      * not crypto. At the 223-byte default a ~19KB face image needs ~87
@@ -118,7 +133,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
      * that a chip is modern enough, and it is readable before any
      * authentication, so probing costs one cheap exchange.
      */
-    private fun openSession(isoDep: IsoDep): Pair<PassportService, Int> {
+    private fun openSession(isoDep: IsoDep): ChipSession {
         val cs = CardService.getInstance(isoDep)
         val chipSupportsPace = probeForPaceSupport(cs)
         val useExtendedApdu = chipSupportsPace &&
@@ -136,11 +151,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
                 "(pace=$chipSupportsPace, blockSize=$blockSize, " +
                 "secureMessagingLength=$secureMessagingLength)"
         )
-        val service = PassportService(
-            cs, PassportNFC.MAX_TRANSCEIVE_LENGTH_FOR_PACE, secureMessagingLength, blockSize, false, true
-        )
-        service.open()
-        return service to blockSize
+        return ChipSession(cs, secureMessagingLength, blockSize).apply { service.open() }
     }
 
     /**

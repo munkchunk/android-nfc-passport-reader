@@ -25,9 +25,10 @@ Unit tests cover what can be tested away from a chip:
   exception chains; which PACE variants are tried and when they are retried;
   chip-authentication key choice and safety;
   terminal credentials; CSCA loading; file and picture size limits, with
-  files served by a simulated chip through JMRTD's own reader; which images
-  are decoded, including a forger's face under a document signer of their
-  own.
+  files served by a simulated chip through JMRTD's own reader; whole BAC reads
+  from a simulated chip (`SimulatedChip`), with an exchange failing at each
+  step; which images are decoded, including a forger's face under a document
+  signer of their own.
 - **Sample app:** MRZ dates, how DG11–DG16 are displayed, the
   camera-permission states, and palette contrast (`ContrastTest`; see
   [sample-app.md](sample-app.md#contrast-and-how-it-is-enforced)).
@@ -45,10 +46,12 @@ or emulator (`./gradlew :passport-reader:connectedDebugAndroidTest`):
   read path relies on to tell a first result from a later one.
 - `CertificateCountryTest` reads the country off a real CSCA certificate.
 
-**The exchanges with the chip itself have no automated coverage**: BAC, PACE,
-chip authentication and reading files. The decisions around them are tested
-(when to retry, which key to try, how to classify a failure), but verifying a
-change to the read path needs a phone and a real passport.
+**PACE, Chip Authentication, EF.CardSecurity and extended-length reads have no
+automated coverage** as exchanges with a chip. The decisions around them are tested (when
+to retry, which key to try, how to classify a failure). `SimulatedChip` does
+BAC and reads files, but it is written from the specification and answers at
+once, so verifying a change to the read path still needs a phone and a real
+passport.
 
 ## Testing on a device
 

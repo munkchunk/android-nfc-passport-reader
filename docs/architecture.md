@@ -128,9 +128,9 @@ Active Authentication key) is read when EF.SOd lists it.
 
 **6. Read the face** (`ReadStage.ReadingPhoto`). DG2 is most of the bytes and
 most of the wait. Then the optional groups EF.SOd lists: DG5, DG7, DG11, DG12,
-DG13 and DG16. A failure in any of these is logged and does not fail the read.
-DG3 would be read only after Terminal Authentication had succeeded, so in
-practice it is not read; DG4 is never read.
+DG13 and DG16. One the chip refuses, or that does not parse, is logged and left
+out, and the read goes on. DG3 would be read only after Terminal
+Authentication had succeeded, so in practice it is not read; DG4 is never read.
 
 **7. Verify** (`ReadStage.Verifying`). See [Verification](#verification).
 
@@ -264,11 +264,17 @@ Every failure reaches the caller as a `PassportReadException` subtype:
 | `WrongMrz` | The chip refused the MRZ-derived key, or an MRZ field was malformed |
 | `AuthenticationFailed` | Access was refused for another reason, such as a blocked PACE password |
 | `PaceFailed` | PACE could not be completed, or a variant failed in a way that stops further tries |
-| `TagLost` | The passport left the field |
+| `TagLost` | The passport left the field, at any point up to the end of verification |
 | `NfcIo` | A transport or chip fault mid-read |
 | `NoTagDetected` | No passport arrived before `awaitTagTimeoutMs` |
 | `TrustOrPassiveAuthFailed` | A cryptographic error (`GeneralSecurityException`) stopped the read. Failed checks are not errors: they are verdicts in the report |
 | `Unknown` | Anything else, with its cause |
+
+An exchange that does not complete once secure messaging is in place always
+ends the read, even part way through an optional file or during verification
+(`utils/MonitoredCardService`; see
+[design-notes.md](design-notes.md#nfc-and-timing)). So a returned `Passport`
+is never one that moved half way.
 
 `model/error/JmrtdErrorMapper` makes the classification. It decides on the
 status word, which SCUBA copies up through every wrapper, and on JMRTD's
