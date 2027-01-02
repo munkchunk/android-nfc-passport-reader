@@ -145,11 +145,15 @@ class AccessControlMappingTest {
 
     @Test
     fun `BAC's GET CHALLENGE refused is AuthenticationFailed, not a wrong MRZ`() {
-        // No key is involved before MUTUAL AUTHENTICATE.
-        val refused = AccessControlException(
-            AccessProtocol.BAC, 1, CardServiceProtocolException("BAC failed in GET CHALLENGE", 1, chipSaid(0x6A80))
-        )
-        assertTrue(refused.toPassportReadException() is PassportReadException.AuthenticationFailed)
+        // No key is involved before MUTUAL AUTHENTICATE, so the words that
+        // mean a refused key elsewhere say nothing about the MRZ here.
+        for (sw in listOf(0x6300, 0x63C0, 0x63C1, 0x63C2, 0x6982, 0x6983, 0x6984, 0x6985, 0x6A80)) {
+            val refused = AccessControlException(
+                AccessProtocol.BAC, 1, CardServiceProtocolException("BAC failed in GET CHALLENGE", 1, chipSaid(sw))
+            )
+            val mapped = refused.toPassportReadException()
+            assertTrue("%04X: $mapped".format(sw), mapped is PassportReadException.AuthenticationFailed)
+        }
     }
 
     @Test

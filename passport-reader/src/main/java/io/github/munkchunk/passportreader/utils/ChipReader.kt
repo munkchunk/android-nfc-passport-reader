@@ -8,11 +8,9 @@ import io.github.munkchunk.passportreader.data.Passport
 import io.github.munkchunk.passportreader.mapping.toAdditionalDocumentDetails
 import io.github.munkchunk.passportreader.mapping.toAdditionalPersonDetails
 import io.github.munkchunk.passportreader.mapping.toFaceDetails
-import io.github.munkchunk.passportreader.mapping.toDetails
 import io.github.munkchunk.passportreader.mapping.toMrzData
 import io.github.munkchunk.passportreader.mapping.toPersonDetails
 import io.github.munkchunk.passportreader.mapping.toReport
-import io.github.munkchunk.passportreader.model.CertificateRole
 import io.github.munkchunk.passportreader.model.FaceDetails
 import io.github.munkchunk.passportreader.model.error.isStaleTag
 import io.github.munkchunk.passportreader.reader.ReadStage
@@ -236,7 +234,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
      * not shown to be the issuer's never reaches a decoder unless
      * [decodeUnverifiedImages] asks for it.
      */
-    private fun passportFrom(chip: PassportNFC): Passport {
+    fun passportFrom(chip: PassportNFC): Passport {
         val mrz = chip.dg1File.mrzInfo
         val report = chip.verificationState.toReport()
         val gate = ImageGate(chip.verifiedImageGroups, decodeUnverifiedImages)
@@ -257,7 +255,7 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             additionalDocumentDetails = chip.dg12File?.toAdditionalDocumentDetails(gate)
             optionalDetails = chip.dg13Bytes
             personsToNotify = chip.personsToNotify
-            documentSigner = chip.sodFile.docSigningCertificate?.toDetails(CertificateRole.DOCUMENT_SIGNER)
+            documentSigner = report.chainCertificates?.firstOrNull()
             chainCertificates = report.chainCertificates.orEmpty()
             verificationReport = report
             undecodedImages = gate.undecodedImages

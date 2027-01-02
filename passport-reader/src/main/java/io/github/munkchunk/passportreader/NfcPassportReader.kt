@@ -131,11 +131,6 @@ class NfcPassportReader(
         key: MrzKey,
         onStage: (ReadStage) -> Unit = {}
     ): Result<Passport> {
-        val trustStoreStartedAt = System.currentTimeMillis()
-        val trustStore = trustStoreDeferred.await()
-        val waitedForTrustStore = System.currentTimeMillis() - trustStoreStartedAt
-        NfcLog.i("NFC_PERF", "Waited ${waitedForTrustStore}ms for CSCA trust store")
-
         NfcLog.d(TAG, "Read started")
         NfcLog.personal(TAG) { "MRZ: number=${key.documentNumber}, dob=${key.dateOfBirth}, expiry=${key.dateOfExpiry}" }
 
@@ -143,6 +138,12 @@ class NfcPassportReader(
         // runInterruptible makes cancelling the caller interrupt the read,
         // rather than leave it running unseen.
         return try {
+            val trustStoreStartedAt = System.currentTimeMillis()
+            // Throws when the bundled certificates could not be loaded.
+            val trustStore = trustStoreDeferred.await()
+            val waitedForTrustStore = System.currentTimeMillis() - trustStoreStartedAt
+            NfcLog.i("NFC_PERF", "Waited ${waitedForTrustStore}ms for CSCA trust store")
+
             val passport = withContext(Dispatchers.IO) {
                 runInterruptible {
                     ChipReader(decodeUnverifiedImages).read(tag, key, trustStore, timingConfig, onStage)
@@ -237,9 +238,12 @@ class NfcPassportReader(
 
     /**
      * The CSCA bundles shipped in the library's assets: self-signed roots as
-     * anchors, roots and link certificates to build paths through. Either
-     * bundle failing to read or parse leaves the store without both, and every
-     * chain check then fails with no trusted CSCA - logged here.
+     * anchors, roots and link certificates to build paths through.
+     *
+     * @throws PassportReadException.TrustOrPassiveAuthFailed when either bundle
+     *   will not read or parse, which ends every read. The app was built or
+     *   installed wrongly, and reading on would report every genuine passport
+     *   as untrusted.
      */
     private fun addBundledCertificates(trustStore: CscaTrustStore) {
         runCatching {
@@ -250,8 +254,10 @@ class NfcPassportReader(
             val links = CscaCertificates.fromPem(readAsset(LINK_CERTIFICATES_ASSET))
             val (anchored, linked) = CscaCertificates.addBundles(trustStore, anchors, links)
             NfcLog.d(TAG, "Trust store: $anchored bundled anchors, $linked link certificates")
-        }.onFailure {
-            NfcLog.w(TAG, "Bundled CSCA certificates could not be loaded; only app-supplied anchors remain", it)
+        }.getOrElse {
+            throw PassportReadException.TrustOrPassiveAuthFailed(
+                "The bundled CSCA certificates could not be loaded", it
+            )
         }
     }
 

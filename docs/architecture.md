@@ -232,8 +232,10 @@ to check is `NOT_CHECKED` either way.
 The library bundles the German BSI master list, split into self-signed roots
 (anchors) and link certificates (used for path building only), and loads it
 in the background when `NfcPassportReader` is created. An app can add its own
-certificates; see the README. `tools/update-csca-masterlist.sh` refreshes the
-bundle. It checks the master list's CMS signature against the signer
+certificates; see the README. If the bundle cannot be loaded, every read ends
+with `TrustOrPassiveAuthFailed` before the chip is touched, whatever the app
+added: reading on would report genuine passports as untrusted.
+`tools/update-csca-masterlist.sh` refreshes the bundle. It checks the master list's CMS signature against the signer
 certificate the list itself carries, which proves integrity but not origin:
 the signer is not chained to a BSI root, so authenticity rests on the HTTPS
 download and on checking the printed signer. Five countries have no
@@ -274,7 +276,7 @@ Every failure reaches the caller as a `PassportReadException` subtype:
 | `TagLost` | The passport left the field, at any point up to the end of verification |
 | `NfcIo` | A transport or chip fault mid-read |
 | `NoTagDetected` | No passport arrived before `awaitTagTimeoutMs` |
-| `TrustOrPassiveAuthFailed` | A cryptographic error (`GeneralSecurityException`) stopped the read. Failed checks are not errors: they are verdicts in the report |
+| `TrustOrPassiveAuthFailed` | The bundled CSCA certificates could not be loaded, so no read can start, or a cryptographic error (`GeneralSecurityException`) stopped one. Failed checks are not errors: they are verdicts in the report |
 | `Unknown` | Anything else, with its cause |
 
 An exchange that does not complete once secure messaging is in place always

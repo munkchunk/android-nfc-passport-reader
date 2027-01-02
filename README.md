@@ -174,7 +174,9 @@ store named `csca-certificates.p12`, with an empty password, in the app's
 external files `Download` directory
 (`context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)`). Each
 certificate there is used as a trust anchor alongside the bundled ones, which
-is how a country missing from the master list can be added.
+is how a country missing from the master list can be added. They do not replace
+the bundle: an app built without the library's `csca` assets cannot read a
+passport, and every read ends with `TrustOrPassiveAuthFailed`.
 
 ### Error reporting
 

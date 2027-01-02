@@ -45,7 +45,7 @@ internal fun accessControlFailure(protocol: AccessProtocol, failure: Throwable):
 /** JMRTD's BACProtocol step for MUTUAL AUTHENTICATE, the one that checks the MRZ-derived key. */
 internal const val BAC_STEP_MUTUAL_AUTHENTICATE = 2
 
-/** How the chip refused an authentication command, when its status word says it did. */
+/** How the chip refused a PACE command, when its status word says it did. */
 internal enum class AuthenticationRefusal {
     /** The credential was wrong: it can be corrected and tried again. */
     WrongCredential,
@@ -55,13 +55,14 @@ internal enum class AuthenticationRefusal {
 }
 
 /**
- * Reads the status word [protocol]'s authentication command was refused with.
- * Neither specification says why authentication failed: treating
- * [AuthenticationRefusal.WrongCredential] as a wrong MRZ is this library's
- * inference, sound because the MRZ is the only secret BAC and PACE-MRZ use.
+ * Reads the status word a PACE command was refused with; null when it says
+ * nothing about the credential. No specification says why authentication
+ * failed: treating [AuthenticationRefusal.WrongCredential] as a wrong MRZ is
+ * this library's inference, sound because the MRZ is the only secret PACE-MRZ
+ * uses.
  *
- * PACE follows BSI TR-03110-3 B.14.2 (General Authenticate), which ICAO
- * 9303-11 §4.4.4.2 builds on:
+ * It follows BSI TR-03110-3 B.14.2 (General Authenticate), which ICAO 9303-11
+ * §4.4.4.2 builds on:
  *
  * - 0x6300 "Authentication failed", and 0x63CX with X >= 2 tries remaining,
  *   are WrongCredential.
@@ -69,14 +70,10 @@ internal enum class AuthenticationRefusal {
  *   0x6985 suspended, and 0x6982, which a chip MAY send for any of those three,
  *   are [AuthenticationRefusal.Unusable].
  *
- * BAC has no such table: ICAO leaves EXTERNAL AUTHENTICATE's failures
- * "operating system dependent" (§4.3.4.2). A BAC key is derived from the MRZ
- * and has no retry counter, so it cannot be blocked, suspended or deactivated,
- * and every word PACE reads as a password state is a refused credential here.
- * A GBR BAC-only chip, for one, answers 0x6985 to a document number with one
- * digit wrong.
+ * BAC has no such table, and is judged by its step instead; see
+ * [toPassportReadException].
  */
-internal fun authenticationRefusal(sw: Int, protocol: AccessProtocol): AuthenticationRefusal? =
+internal fun authenticationRefusal(sw: Int): AuthenticationRefusal? =
     when (sw and SW_MASK) {
         SW_AUTHENTICATION_FAILED, in SW_TRIES_REMAINING -> AuthenticationRefusal.WrongCredential
         SW_BLOCKED_NO_TRIES,
@@ -84,10 +81,7 @@ internal fun authenticationRefusal(sw: Int, protocol: AccessProtocol): Authentic
         SW_SECURITY_STATUS_NOT_SATISFIED,
         SW_AUTHENTICATION_METHOD_BLOCKED,
         SW_REFERENCE_DATA_NOT_USABLE,
-        SW_CONDITIONS_OF_USE_NOT_SATISFIED -> when (protocol) {
-            AccessProtocol.PACE -> AuthenticationRefusal.Unusable
-            AccessProtocol.BAC -> AuthenticationRefusal.WrongCredential
-        }
+        SW_CONDITIONS_OF_USE_NOT_SATISFIED -> AuthenticationRefusal.Unusable
         else -> null
     }
 
