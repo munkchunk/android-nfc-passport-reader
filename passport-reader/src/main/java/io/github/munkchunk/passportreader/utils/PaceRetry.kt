@@ -1,6 +1,5 @@
 package io.github.munkchunk.passportreader.utils
 
-import io.github.munkchunk.passportreader.model.error.AccessProtocol
 import io.github.munkchunk.passportreader.model.error.authenticationRefusal
 import io.github.munkchunk.passportreader.model.error.isLostTag
 import io.github.munkchunk.passportreader.model.error.protocolStep
@@ -37,7 +36,7 @@ internal fun paceRetryFor(failure: Throwable): PaceRetry {
     val step = failure.protocolStep()
     return when {
         failure.isLostTag() -> PaceRetry.Stop
-        sw != null && authenticationRefusal(sw, AccessProtocol.PACE) != null -> PaceRetry.Stop
+        sw != null && authenticationRefusal(sw) != null -> PaceRetry.Stop
         step == PACE_STEP_KEY_AGREEMENT || step == PACE_STEP_AUTHENTICATION_TOKEN -> PaceRetry.NextProtocol
         else -> PaceRetry.SameProtocol
     }

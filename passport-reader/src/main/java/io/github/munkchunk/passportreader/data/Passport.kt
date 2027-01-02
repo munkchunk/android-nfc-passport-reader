@@ -63,7 +63,11 @@ class Passport(
     var personsToNotify: List<PersonToNotify>? = null,
     var features: DocumentFeatures? = DocumentFeatures(),
     var mrz: MrzData? = null,
-    /** EF.SOd's document signer certificate, whether or not its chain held. */
+    /**
+     * The document signer certificate EF.SOd was checked with, whether or not
+     * its chain held: the first of [chainCertificates]. Null when EF.SOd could
+     * not be used or carries none.
+     */
     var documentSigner: CertificateDetails? = null,
     /**
      * The chain from the document signer to a trusted CSCA, document signer

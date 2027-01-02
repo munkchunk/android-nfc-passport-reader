@@ -52,6 +52,7 @@ private const val MAX_CAUSE_DEPTH = 8
  * passport moved is a lost tag, not a protocol or MRZ problem.
  */
 internal fun Throwable.toPassportReadException(): PassportReadException = when {
+    this is PassportReadException -> this
     isStaleTag() ->
         PassportReadException.TagLost(message = "Tag handle out of date: the passport was rediscovered", cause = this)
     this !is android.nfc.TagLostException && causeChain().any { it is android.nfc.TagLostException } ->
@@ -108,32 +109,37 @@ private fun Throwable.mapByType(): PassportReadException = when (this) {
 }
 
 /**
- * Classifies BAC or PACE failing on the status word the chip gave, see
- * [authenticationRefusal]. A lost tag never reaches here: it outranks
- * everything in [toPassportReadException].
+ * Classifies BAC or PACE failing on the status word the chip gave. A lost tag
+ * never reaches here: it outranks everything in [toPassportReadException].
  *
- * Two cases are a wrong MRZ whatever the word. JMRTD refusing an MRZ field
- * before anything was sent is one. BAC's MUTUAL AUTHENTICATE refused with any
- * word is the other: that step checks nothing but the MRZ-derived key, and
- * ICAO 9303-11 §4.3.4.2 leaves its failure codes to the chip, so a word not in
- * the table is still far more likely a typo than a faulty chip.
+ * JMRTD refusing an MRZ field before anything was sent is a wrong MRZ whatever
+ * the protocol. After that the two differ: PACE's words are read by
+ * [authenticationRefusal], and BAC's by the step they answer.
  */
-private fun AccessControlException.mapAccessControl(): PassportReadException {
-    val chipAnswered = sw != net.sf.scuba.smartcards.CardServiceException.SW_NONE
-    val bacKeyRefused = protocol == AccessProtocol.BAC && step == BAC_STEP_MUTUAL_AUTHENTICATE && chipAnswered
-    return when {
-        mrzRejected || bacKeyRefused -> PassportReadException.WrongMrz(cause = this)
-        else -> when (authenticationRefusal(sw, protocol)) {
-            AuthenticationRefusal.WrongCredential -> PassportReadException.WrongMrz(cause = this)
-            AuthenticationRefusal.Unusable ->
-                PassportReadException.AuthenticationFailed(message = message, cause = this)
-            null -> when {
-                protocol == AccessProtocol.PACE ->
-                    PassportReadException.PaceFailed(message = message, cause = this, step = step)
-                // BAC with no answer from the chip: the link, not the credential.
-                !chipAnswered -> PassportReadException.NfcIo(message = message, cause = this)
-                else -> PassportReadException.AuthenticationFailed(message = message, cause = this)
-            }
-        }
+private fun AccessControlException.mapAccessControl(): PassportReadException = when {
+    mrzRejected -> PassportReadException.WrongMrz(cause = this)
+    protocol == AccessProtocol.BAC -> mapBac()
+    else -> when (authenticationRefusal(sw)) {
+        AuthenticationRefusal.WrongCredential -> PassportReadException.WrongMrz(cause = this)
+        AuthenticationRefusal.Unusable -> PassportReadException.AuthenticationFailed(message = message, cause = this)
+        null -> PassportReadException.PaceFailed(message = message, cause = this, step = step)
     }
+}
+
+/**
+ * MUTUAL AUTHENTICATE refused with any word is a wrong MRZ: that step checks
+ * nothing but the MRZ-derived key, and ICAO 9303-11 §4.3.4.2 leaves its failure
+ * codes to the chip, so even an unusual word is far more likely a typo than a
+ * faulty chip. The key has no retry counter, so it cannot be blocked or
+ * suspended, whatever the word means for PACE: a GBR BAC-only chip answers
+ * 0x6985 to a document number with one digit wrong.
+ *
+ * GET CHALLENGE uses no key, so its refusal says nothing about the MRZ.
+ */
+private fun AccessControlException.mapBac(): PassportReadException = when {
+    // No answer from the chip: the link, not the credential.
+    sw == net.sf.scuba.smartcards.CardServiceException.SW_NONE ->
+        PassportReadException.NfcIo(message = message, cause = this)
+    step == BAC_STEP_MUTUAL_AUTHENTICATE -> PassportReadException.WrongMrz(cause = this)
+    else -> PassportReadException.AuthenticationFailed(message = message, cause = this)
 }

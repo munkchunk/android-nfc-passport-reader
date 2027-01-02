@@ -46,9 +46,9 @@
     <string name="passport_error_no_tag_detected_title">Passport not detected</string>
     <string name="passport_error_no_tag_detected_message">Could not find the chip.\n\nThings to try:\n• Move the phone - front cover, back cover, then the photo page\n• Take off any phone case, especially one with card slots or a magnet\n• Take the passport out of any RFID-blocking wallet\n• Check NFC is switched on</string>
 
-    <!-- TrustOrPassiveAuthFailed: read succeeded, verification did not. -->
+    <!-- TrustOrPassiveAuthFailed: the bundled certificates would not load, or a cryptographic error stopped the read. -->
     <string name="passport_error_trust_failed_title">Document verification failed</string>
-    <string name="passport_error_trust_failed_message">Could not verify that the passport is genuine.\n\nThis could mean:\n• The certificate chain could not be validated\n• The passport\'s digital signature is invalid\n• The trust certificates are missing or out of date\n\nThe passport data was read, but it could not be confirmed as genuine.</string>
+    <string name="passport_error_trust_failed_message">Could not verify that the passport is genuine.\n\nThis could mean:\n• The certificate chain could not be validated\n• The passport\'s digital signature is invalid\n• The trust certificates are missing or out of date\n\nThe read was stopped, so there is no passport data to show.</string>
 
     <!-- Unknown, with and without something useful from the cause. -->
     <string name="passport_error_unknown_title">Reading failed</string>
