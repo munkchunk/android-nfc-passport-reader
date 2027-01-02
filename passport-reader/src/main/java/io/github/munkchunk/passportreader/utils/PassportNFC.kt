@@ -15,6 +15,7 @@ import io.github.munkchunk.passportreader.model.error.protocolStep
 import io.github.munkchunk.passportreader.model.error.statusWord
 
 import io.github.munkchunk.passportreader.data.PersonToNotify
+import io.github.munkchunk.passportreader.mapping.mrzLines
 import io.github.munkchunk.passportreader.mapping.parsePersonsToNotify
 import io.github.munkchunk.passportreader.verification.ChipAuthenticationMapping
 import io.github.munkchunk.passportreader.reader.ReadStage
@@ -92,8 +93,11 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
     /** EF.SOd as JMRTD parsed it; see [securityObjectBytes] for the chip's own bytes. */
     val sodFile: SODFile
 
-    /** The MRZ as the chip holds it. */
+    /** DG1 as JMRTD parsed it: the MRZ's fields. */
     val dg1File: DG1File
+
+    /** The MRZ's lines as the chip holds them. */
+    val mrzLines: List<String>
 
     /** The face. */
     val dg2File: DG2File
@@ -168,7 +172,12 @@ internal class PassportNFC @Throws(CardServiceException::class, GeneralSecurityE
         sodFile = readFile(PassportService.EF_SOD, "EF.SOd", maxBlockSize) { SODFile(it) }
         val listed = sodFile.dataGroupHashes.keys.sorted()
         NfcLog.d(TAG, "EF.SOd lists DGs $listed")
-        dg1File = readFile(PassportService.EF_DG1, "EF.DG1", maxBlockSize) { DG1File(it) }
+        val (dg1, lines) = readFile(PassportService.EF_DG1, "EF.DG1", maxBlockSize) { input ->
+            val bytes = input.readBytes()
+            DG1File(ByteArrayInputStream(bytes)) to mrzLines(bytes)
+        }
+        dg1File = dg1
+        mrzLines = lines
 
         val dg14 = readDg14(maxBlockSize)
         val cvca = readCvca(dg14, maxBlockSize)

@@ -4,11 +4,12 @@ import android.graphics.Bitmap
 import android.nfc.Tag
 import android.nfc.TagLostException
 import android.nfc.tech.IsoDep
+import io.github.munkchunk.passportreader.data.MrzData
 import io.github.munkchunk.passportreader.data.Passport
+import io.github.munkchunk.passportreader.mapping.mrzSex
 import io.github.munkchunk.passportreader.mapping.toAdditionalDocumentDetails
 import io.github.munkchunk.passportreader.mapping.toAdditionalPersonDetails
 import io.github.munkchunk.passportreader.mapping.toFaceDetails
-import io.github.munkchunk.passportreader.mapping.toMrzData
 import io.github.munkchunk.passportreader.mapping.toPersonDetails
 import io.github.munkchunk.passportreader.mapping.toReport
 import io.github.munkchunk.passportreader.model.FaceDetails
@@ -235,7 +236,6 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
      * [decodeUnverifiedImages] asks for it.
      */
     fun passportFrom(chip: PassportNFC): Passport {
-        val mrz = chip.dg1File.mrzInfo
         val report = chip.verificationState.toReport()
         val gate = ImageGate(chip.verifiedImageGroups, decodeUnverifiedImages)
         return Passport().apply {
@@ -243,8 +243,8 @@ internal class ChipReader(private val decodeUnverifiedImages: Boolean) {
             // The chip's own bytes. JMRTD's re-encoding matched them on both
             // test passports, but a re-encoding need not in general.
             sodBytes = chip.securityObjectBytes ?: chip.sodFile.encoded
-            personDetails = mrz.toPersonDetails()
-            this.mrz = mrz.toMrzData()
+            personDetails = chip.dg1File.mrzInfo.toPersonDetails(mrzSex(chip.mrzLines))
+            mrz = MrzData(chip.mrzLines)
             faceEncoding = PassportNfcUtils.faceEncoding(chip.dg2File)
             face = face(chip.dg2File, gate)
             faceDetails = faceDetails(chip.dg2File)

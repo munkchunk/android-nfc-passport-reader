@@ -2,7 +2,6 @@ package io.github.munkchunk.passportreader.mapping
 
 import io.github.munkchunk.passportreader.data.AdditionalDocumentDetails
 import io.github.munkchunk.passportreader.data.AdditionalPersonDetails
-import io.github.munkchunk.passportreader.data.MrzData
 import io.github.munkchunk.passportreader.data.PersonDetails
 import io.github.munkchunk.passportreader.model.BiometricEncoding
 import io.github.munkchunk.passportreader.model.ChipImage
@@ -12,7 +11,6 @@ import io.github.munkchunk.passportreader.mrz.MrzKey
 import io.github.munkchunk.passportreader.mrz.MrzKeyException
 import io.github.munkchunk.passportreader.utils.ImageDecoder
 import io.github.munkchunk.passportreader.utils.ImageGate
-import net.sf.scuba.data.Gender
 import org.jmrtd.BACKey
 import org.jmrtd.cbeff.BiometricDataBlock
 import org.jmrtd.lds.icao.DG11File
@@ -32,26 +30,8 @@ import org.jmrtd.lds.iso39794.FingerImageDataBlock
  * third-party type to a public data class undoes that; add a mapping instead.
  */
 
-internal fun Gender.toSex(): Sex = when (this) {
-    Gender.MALE -> Sex.MALE
-    Gender.FEMALE -> Sex.FEMALE
-    Gender.UNSPECIFIED -> Sex.UNSPECIFIED
-    Gender.UNKNOWN -> Sex.UNKNOWN
-}
-
-internal fun MRZInfo.toMrzData(): MrzData {
-    // JMRTD renders TD3 as "line1\nline2\n" and TD1 as "l1\nl2\nl3\n".
-    val full = toString().trimEnd()
-    val parts = full.split('\n')
-    return MrzData(
-        full = full,
-        line1 = parts.getOrNull(0).orEmpty(),
-        line2 = parts.getOrNull(1).orEmpty(),
-    )
-}
-
-/** The holder and document as DG1's MRZ records them. */
-internal fun MRZInfo.toPersonDetails() = PersonDetails(
+/** The holder and document as DG1's MRZ records them; [sex] comes from [mrzSex]. */
+internal fun MRZInfo.toPersonDetails(sex: Sex) = PersonDetails(
     documentCode = documentCode,
     issuingState = issuingState,
     primaryIdentifier = primaryIdentifier,
@@ -62,7 +42,7 @@ internal fun MRZInfo.toPersonDetails() = PersonDetails(
     dateOfExpiry = dateOfExpiry,
     optionalData1 = optionalData1,
     optionalData2 = optionalData2,
-    sex = genderCode.toSex(),
+    sex = sex,
 )
 
 /** JMRTD's key for BAC, and for PACE through PACEKeySpec. It pads a short document number itself. */

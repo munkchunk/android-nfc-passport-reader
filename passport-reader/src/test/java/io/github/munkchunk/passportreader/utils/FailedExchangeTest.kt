@@ -71,6 +71,9 @@ class FailedExchangeTest {
         }
         assertNotNull(passport.dg11File)
         assertNotNull(passport.dg13Bytes)
+        // As DG1 holds them, each parsed from the same file.
+        assertEquals(listOf(44, 44), passport.mrzLines.map { it.length })
+        assertEquals(passport.dg1File.mrzInfo.documentNumber, passport.mrzLines[1].take(9).trimEnd('<'))
     }
 
     /** Every file and command after the session opens, and each way into one. */

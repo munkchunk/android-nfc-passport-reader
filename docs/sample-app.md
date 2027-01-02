@@ -42,7 +42,7 @@ panel appears only then, so on an ordinary read nothing moves.
 
 The DG2 photograph sits beside the identity fields, arranged like the printed
 data page: surname, given names, document number, date of birth, sex and
-nationality, date of expiry. Beneath them are both MRZ lines exactly as held
+nationality, date of expiry. Beneath them are the MRZ lines exactly as held
 in DG1, monospaced and horizontally scrollable: wrapping an MRZ destroys the
 character positions that give it meaning.
 

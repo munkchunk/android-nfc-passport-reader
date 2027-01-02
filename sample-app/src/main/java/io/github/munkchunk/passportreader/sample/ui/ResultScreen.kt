@@ -191,7 +191,7 @@ private fun IdentityPanel(passport: Passport) {
         }
 
         passport.mrz?.let { mrz ->
-            val lines = listOfNotNull(mrz.getLine1(), mrz.getLine2()).filter { it.isNotBlank() }
+            val lines = mrz.lines.filter { it.isNotBlank() }
             if (lines.isNotEmpty()) {
                 Column(
                     modifier = Modifier
