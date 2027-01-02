@@ -16,7 +16,7 @@ class MrzMappersTest {
 
     @Test
     fun `every person detail comes from the MRZ`() {
-        val details = specimen.toPersonDetails()
+        val details = specimen.toPersonDetails(Sex.FEMALE)
         assertEquals("P", details.documentCode?.trim('<'))
         assertEquals("UTO", details.issuingState)
         assertEquals("UTO", details.nationality)

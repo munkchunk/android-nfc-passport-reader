@@ -127,13 +127,26 @@ class PassportParcelTest {
             assertNull(address)
         }
         assertEquals(original.features, copy.features)
+        assertEquals("LINE1\nLINE2", copy.mrz!!.getFull())
         assertEquals("LINE2", copy.mrz!!.getLine2())
+        assertEquals(listOf("LINE1", "LINE2"), copy.mrz!!.lines)
         assertEquals(original.documentSigner, copy.documentSigner)
         assertEquals(chain, copy.chainCertificates)
         assertEquals(listOf(true, false), copy.verificationReport!!.hashes!!.map { it.compared })
         assertEquals(original.verificationReport, copy.verificationReport)
         assertEquals(emptyList<Bitmap>(), copy.fingerprints)
         assertEquals(original.undecodedImages, copy.undecodedImages)
+    }
+
+    /** An identity card's third line, which line1 and line2 do not reach. */
+    @Test
+    fun threeMrzLinesSurvive() {
+        val copy = roundTrip(Passport().apply { mrz = MrzData(listOf("ONE", "TWO", "THREE")) }).mrz!!
+
+        assertEquals(listOf("ONE", "TWO", "THREE"), copy.lines)
+        assertEquals("ONE", copy.getLine1())
+        assertEquals("TWO", copy.getLine2())
+        assertEquals("ONE\nTWO\nTHREE", copy.getFull())
     }
 
     /** Both encodings' shapes: 39794's converted fields and 19794's raw ones. */
